@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | ![百叶井的光柱](docs/images/shaft.jpg) | ![百叶井里的灯](docs/images/shaft_lamp.jpg) |
-| ![草浪](docs/images/grass_sheet.jpg) | ![草地里的浅水塘](docs/images/pond.jpg) |
+| ![阳光穿过暗厅的窄缝](docs/images/light_shafts.jpg) | ![草地里的浅水塘](docs/images/pond.jpg) |
 
 **状态**：开发中引擎的一份快照，接口和文本格式随时会变。只支持 Windows x64。
 
@@ -55,9 +55,6 @@ dotnet run --project games/Proto.App
 
 # 在窗口里看渲染测试场景（WASD 飞行）
 dotnet run --project testbed/ZTestbed -- --scene testbed/assets/a2_shaft.scene --params testbed/assets/a2_shaft.params
-
-# 草浪
-pwsh tools/grass-sheet.ps1
 
 # 不开窗口渲染一张图
 dotnet run --project testbed/ZTestbed -- --headless --scene testbed/assets/pond/pond.scene --params testbed/assets/pond/pond.params --frames 120 --out out/pond

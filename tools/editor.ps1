@@ -4,7 +4,7 @@
   Opens the level editor (docs/编辑器.md): builds what is missing, then starts it with the scene of last time.
     pwsh tools/editor.ps1
     pwsh tools/editor.ps1 --watch      # C# edits (editor extensions too) apply while it runs, see tools/watch.ps1
-  Further arguments go to ZTestbed, e.g. --game empty or --scene testbed/assets/rainyard.scene.
+  Further arguments go to ZTestbed, e.g. --game empty or --scene testbed/assets/a2_shaft.scene.
 #>
 # No param() block: ZTestbed arguments such as --out would otherwise be taken for PowerShell's -OutVariable.
 $AppArgs = @($args)

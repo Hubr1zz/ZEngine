@@ -1,7 +1,0 @@
-# Clear night over the grass sheet: a faint moon from where the sun was, a dark blue sky.
-sun.intensity = 0.2
-sky.row = moon
-sky.intensity = 0.16
-sky.fog = 0.3
-probe.sky_intensity = 0.17
-bloom.intensity = 0.6

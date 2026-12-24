@@ -9,7 +9,7 @@ deterministic simulation whose content is all plain text.
 | | |
 |---|---|
 | ![Light shafts in the shaft scene](docs/images/shaft.jpg) | ![A lamp in the shaft scene](docs/images/shaft_lamp.jpg) |
-| ![Grass sheet](docs/images/grass_sheet.jpg) | ![Shallow water in a meadow](docs/images/pond.jpg) |
+| ![Sunlight through slits in a dark hall](docs/images/light_shafts.jpg) | ![Shallow water in a meadow](docs/images/pond.jpg) |
 
 **Status:** a snapshot of an engine in development. APIs and text formats change without notice. Only Windows x64 is
 supported.
@@ -61,9 +61,6 @@ dotnet run --project games/Proto.App
 
 # Look at a rendering test scene in a window (WASD to fly)
 dotnet run --project testbed/ZTestbed -- --scene testbed/assets/a2_shaft.scene --params testbed/assets/a2_shaft.params
-
-# The grass sheet
-pwsh tools/grass-sheet.ps1
 
 # Render a picture without a window
 dotnet run --project testbed/ZTestbed -- --headless --scene testbed/assets/pond/pond.scene --params testbed/assets/pond/pond.params --frames 120 --out out/pond

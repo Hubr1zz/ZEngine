@@ -1,7 +1,0 @@
-# Rainy night: what is different from night.atmos.
-sun.intensity = 0.02
-sun.angle_deg = 10
-sky.intensity = 0.1
-sky.fog = 0.7
-probe.sky_intensity = 0.13
-fog.density = 0.04

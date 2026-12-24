@@ -220,14 +220,20 @@ public sealed unsafe class WorldRainGpuTests : IDisposable
     [Fact]
     public void AYardIsAsWetInAWorldAsAlone()
     {
-        const string yard = "testbed/assets/rainyard.scene";
-        var alone = TestScenes.Load(yard);
-        var rain = RainScene.ReadSettings(ParamFile.Load(Path.Combine(TestRepo.Root, "testbed/assets/rainyard.params")), alone.Source)!;
+        // Ground, a roof on two walls, a ramp and a puddle mask.
+        var text = RainWorldFolder.Region("yard", Vector3.Zero, new Vector3(40f)) + RainWorldFolder.Box("ground", new Vector3(0f, -0.1f, 0f), new Vector3(30f, 0.2f, 30f))
+            + RainWorldFolder.Box("roof", new Vector3(-2f, 3f, 0f), new Vector3(7f, 0.2f, 6f)) + RainWorldFolder.Box("wall_left", new Vector3(-5f, 1.45f, 0f), new Vector3(0.3f, 2.9f, 5f))
+            + RainWorldFolder.Box("wall_back", new Vector3(-2f, 1.45f, -2.6f), new Vector3(6f, 2.9f, 0.3f)) + RainWorldFolder.Box("ramp", new Vector3(5f, 0.3f, -2f), new Vector3(4f, 0.2f, 5f)).Replace("rotation = 0 0 0", "rotation = 25 0 0")
+            + "entity.hollow.puddle_mask.delta = 0.4\nentity.hollow.puddle_mask.radius = 2.5\nentity.hollow.transform.position = 3 0 4\nentity.hollow.transform.rotation = 0 0 0\nentity.hollow.transform.scale = 1 1 1\n";
+        var alone = SceneLoader.Load(TestScenes.Compose(text), TestRepo.Root, TextWriter.Null);
+        var rain = RainScene.ReadSettings(Params("rain.enabled = 1\n"), alone.Source)!;
         alone.Rain = RainMap.Build(alone, rain);
-        var text = File.ReadAllText(Path.Combine(TestRepo.Root, yard)) + "\n" + RainWorldFolder.Region("yard", Vector3.Zero, new Vector3(40f));
-        var camera = alone.DefaultCamera();
+        var camera = new CameraPose(new Vector3(1f, 5f, 12f), 0f, -0.35f);
         var expected = Headless.Render(alone, Width, Height, Raining(DebugView.Rain), camera, log: TextWriter.Null).Pixels;
         var actual = Headless.Render(Present(rain, true, ("yard", text)), Width, Height, Raining(DebugView.Rain), camera, log: TextWriter.Null).Pixels;
+        // Red = rain wetness: open ground and the patch under the roof are both in the picture.
+        var red = expected.Where((_, at) => at % 4 == 0).ToArray();
+        Assert.True(red.Count(value => value > 180) > 1000 && red.Count(value => value < 40) > 1000, "the picture shows no wet or no dry ground");
         var different = 0;
         for (var i = 0; i < expected.Length; i += 4)
         {

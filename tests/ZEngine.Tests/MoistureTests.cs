@@ -172,13 +172,13 @@ public sealed class MoistureTests
         Assert.Equal(0.05f, settings.Rain.MoistureDry);
     }
 
-    /// <summary>The params file of the rain scene writes the field keys and both look keys (P1: all values written).</summary>
+    /// <summary>The params file of the rain world writes the field keys and both look keys (P1: all values written).</summary>
     [Fact]
-    public void RainyardWritesEveryMoistureKey()
+    public void RainHouseWritesEveryMoistureKey()
     {
-        var file = ParamFile.Load(Path.Combine(TestRepo.Root, "testbed/assets/rainyard.params"));
-        foreach (var key in new[] { "rain.moisture_wet", "rain.moisture_dry", "moisture.base", "moisture.height", "moisture.bounds", "moisture.resolution" })
-            Assert.True(file.TryGetString(key, out _), $"rainyard.params lacks {key}");
+        var file = ParamFile.Load(Path.Combine(TestRepo.Root, "testbed/assets/worlds/rain_house/rain_house.params"));
+        foreach (var key in new[] { "rain.moisture_wet", "rain.moisture_dry", "moisture.base", "moisture.height", "moisture.cell" })
+            Assert.True(file.TryGetString(key, out _), $"rain_house.params lacks {key}");
     }
 
     private static string Value(ParamFile file, string key)

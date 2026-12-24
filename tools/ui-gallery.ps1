@@ -4,7 +4,7 @@
   Opens the widget gallery (帮助 > 组件样张): builds ZTestbed (Debug) and starts a window with the panel open.
     pwsh tools/ui-gallery.ps1
   Edit src/ZEngine.Core/Theme/editor.theme while it runs: the whole UI follows on save. Close the window to end.
-  Further arguments go to ZTestbed, e.g. --size 1600x1000 or --scene testbed/assets/rainyard.scene.
+  Further arguments go to ZTestbed, e.g. --size 1600x1000 or --scene testbed/assets/a2_shaft.scene.
 #>
 # No param() block: ZTestbed arguments such as --out would otherwise be taken for PowerShell's -OutVariable.
 $AppArgs = @($args)

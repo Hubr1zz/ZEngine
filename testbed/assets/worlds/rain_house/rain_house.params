@@ -1,4 +1,4 @@
-# Parameters of rain_house.world; used without --params because it lies beside it. The same weather and look as rainyard.params.
+# Parameters of rain_house.world; used without --params because it lies beside it.
 camera.speed = 4
 camera.sensitivity = 0.003
 camera.fov_deg = 60

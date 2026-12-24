@@ -58,22 +58,6 @@ scene.pond.frames = 120
 scene.pond.seed = 1
 scene.pond.content = testbed/assets/pond testbed/assets/palettes testbed/greybox/gen_meadow.py
 
-scene.grass_sheet.scene = testbed/assets/grass_sheet/grass_sheet.scene
-scene.grass_sheet.params = testbed/assets/grass_sheet/grass_sheet.params
-scene.grass_sheet.camera = default
-scene.grass_sheet.size = 1280x720
-scene.grass_sheet.frames = 61
-scene.grass_sheet.seed = 1
-scene.grass_sheet.content = testbed/assets/grass_sheet testbed/greybox/gen_grass_sheet.py
-
-scene.rainyard.scene = testbed/assets/rainyard.scene
-scene.rainyard.params = testbed/assets/rainyard.params
-scene.rainyard.camera = default
-scene.rainyard.size = 1280x720
-scene.rainyard.frames = 30
-scene.rainyard.seed = 1
-scene.rainyard.content = testbed/assets/rainyard.params testbed/assets/rainyard.materials testbed/assets/prefabs testbed/assets/palettes testbed/assets/particles
-
 scene.three_rooms.scene = testbed/assets/worlds/three_rooms/three_rooms.world
 scene.three_rooms.params = testbed/assets/worlds/three_rooms/three_rooms.params
 scene.three_rooms.camera = view_hall

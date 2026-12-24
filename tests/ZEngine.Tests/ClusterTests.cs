@@ -151,7 +151,7 @@ public sealed class ClusterTests
     [Theory]
     [InlineData("testbed/assets/testbed.params")]
     [InlineData("testbed/assets/a2_shaft.params")]
-    [InlineData("testbed/assets/rainyard.params")]
+    [InlineData("testbed/assets/worlds/rain_house/rain_house.params")]
     [InlineData("testbed/assets/meadow/meadow.params")]
     [InlineData("testbed/assets/pond/pond.params")]
     [InlineData("testbed/assets/worlds/three_rooms/three_rooms.params")]
