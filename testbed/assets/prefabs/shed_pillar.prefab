@@ -1,0 +1,6 @@
+# A 3 m pillar of the rain yard's shed; the entity is its middle.
+entity.shed_pillar.transform.position = 0 0 0
+entity.shed_pillar.transform.rotation = 0 0 0
+entity.shed_pillar.transform.scale = 1 1 1
+entity.shed_pillar.box.material = wall_ceramic
+entity.shed_pillar.box.size = 0.3 3 0.3

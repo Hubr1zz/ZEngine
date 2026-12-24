@@ -1,0 +1,14 @@
+# 百叶井：百叶窗口的风。
+file = wind_louver.flac
+bus = ambient
+volume_min = 0.3
+volume_max = 0.3
+pitch_min = 1
+pitch_max = 1
+attenuation = linear
+distance_min = 3
+distance_max = 20
+rolloff = 1
+doppler = 0
+loop = 1
+max_instances = 2

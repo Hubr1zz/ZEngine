@@ -1,0 +1,129 @@
+# 空游戏里放置的生物：四足带尾、会爬墙的蜥蜴。字段说明见 games/Proto/assets/creatures/lizard.params 和 docs/S3程序化动画.md。
+# 单位米、秒。试玩中保存就生效（块数和腿数除外）。
+creature.name = lizard
+
+# body: head, chest, hips chunks; each chunk after the first is held at its link distance from the one before
+creature.body.chunk_count = 3
+creature.body.chunk.0.radius = 0.07
+creature.body.chunk.0.ride_height = 0.14
+creature.body.chunk.0.pull = 1
+creature.body.chunk.1.radius = 0.095
+creature.body.chunk.1.ride_height = 0.13
+creature.body.chunk.1.pull = 0.55
+creature.body.chunk.1.link = 0.24
+creature.body.chunk.2.radius = 0.09
+creature.body.chunk.2.ride_height = 0.13
+creature.body.chunk.2.pull = 0.3
+creature.body.chunk.2.link = 0.30
+# head-to-hips push: the body may fold to 0.8 of its length, no further
+creature.body.constraint_count = 1
+creature.body.constraint.0.a = 0
+creature.body.constraint.0.b = 2
+creature.body.constraint.0.kind = push
+creature.body.constraint.0.length = 0.432
+creature.body.frame_back = 2
+creature.body.elasticity = 0.9
+creature.body.constraint_velocity = 0.3
+creature.body.ride_stiffness = 250
+creature.body.ride_damping = 24
+creature.body.drag = 1
+creature.body.gravity = 9.81
+creature.body.surface_follow = 7
+
+# move
+creature.move.speed = 0.9
+creature.move.acceleration = 9
+creature.move.min_grip = 0.3
+creature.move.regain_ticks = 6
+creature.move.undulation_amplitude = 0
+creature.move.undulation_wavelength = 1
+
+# gait: a leg lifts only while its lateral partner and the same-side leg are planted (a trot emerges)
+creature.gait.rule = neighbors
+creature.gait.step_ahead = 0.11
+creature.gait.step_trigger = 0.1
+creature.gait.foot_speed = 1.6
+creature.gait.reach_limit = 0.98
+creature.gait.probe_height = 0.3
+creature.gait.probe_depth = 0.5
+
+# limbs: front pair on the chest, hind pair on the hips
+creature.limb.pair_count = 2
+creature.limb.pair.0.chunk = 1
+creature.limb.pair.0.offset = 0.03
+creature.limb.pair.0.width = 0.06
+creature.limb.pair.0.stance = 0.13
+creature.limb.pair.0.coxa = 0
+creature.limb.pair.0.upper = 0.14
+creature.limb.pair.0.lower = 0.16
+creature.limb.pair.0.phase = 0
+creature.limb.pair.1.chunk = 2
+creature.limb.pair.1.offset = -0.01
+creature.limb.pair.1.width = 0.06
+creature.limb.pair.1.stance = 0.13
+creature.limb.pair.1.coxa = 0
+creature.limb.pair.1.upper = 0.14
+creature.limb.pair.1.lower = 0.16
+creature.limb.pair.1.phase = 0
+
+# navigation (S8, docs/S8攀爬导航.md): a climber: walls cost a little more than ground, ceilings twice as much.
+# surface.*.cost is cost per meter on that kind of surface, link.*.cost is meters of travel one such link is worth;
+# use is allowed, unwanted (only when no allowed route exists) or forbidden. Drops are forbidden until a body can let go.
+creature.nav.clearance = 0.25
+creature.nav.max_drop = 3
+creature.nav.lookahead = 0.5
+creature.nav.require_return = 0
+creature.nav.surface.ground.use = allowed
+creature.nav.surface.ground.cost = 1
+creature.nav.surface.wall.use = allowed
+creature.nav.surface.wall.cost = 1.3
+creature.nav.surface.ceiling.use = allowed
+creature.nav.surface.ceiling.cost = 2
+creature.nav.link.concave.use = allowed
+creature.nav.link.concave.cost = 0.15
+creature.nav.link.convex.use = allowed
+creature.nav.link.convex.cost = 0.3
+creature.nav.link.drop.use = forbidden
+creature.nav.link.drop.cost = 0.5
+
+# presentation (ZEngine.Animation, not part of the simulation state)
+creature.anim.head_length = 0.13
+creature.anim.head_width = 0.1
+creature.anim.spine_segments = 2
+creature.anim.leg_radius = 0.02
+creature.anim.foot_length = 0.06
+creature.anim.ankle_height = 0.022
+creature.anim.step_lift = 0.05
+creature.anim.step_out = 0.05
+creature.anim.knee_out = 0.8
+creature.anim.knee_up = 0.35
+creature.anim.knee_clearance = 1
+creature.anim.pair.0.knee_along = -0.35
+creature.anim.pair.1.knee_along = 0.35
+creature.anim.head_frequency = 3
+creature.anim.head_damping = 0.8
+creature.anim.look_amount = 0.12
+creature.anim.look_rate = 0.25
+creature.anim.look_at = 0.3
+creature.anim.look_max_deg = 25
+creature.anim.look_turn_deg_s = 90
+creature.anim.chain_count = 1
+# tail
+creature.anim.chain.0.parent = pelvis
+creature.anim.chain.0.at = 0
+creature.anim.chain.0.offset_left = 0
+creature.anim.chain.0.offset_up = 0
+creature.anim.chain.0.rest_forward = -1
+creature.anim.chain.0.rest_left = 0
+creature.anim.chain.0.rest_up = 0
+creature.anim.chain.0.segments = 10
+creature.anim.chain.0.length = 0.8
+creature.anim.chain.0.radius = 0.05
+creature.anim.chain.0.tip_radius = 0.012
+creature.anim.chain.0.stiffness = 0.25
+creature.anim.chain.0.damping = 0.85
+creature.anim.chain.0.gravity = 9.81
+creature.anim.chain.0.collide = 1
+# budget scheduler estimates for one rig evaluation, microseconds (measure: ZTestbed --scene creatures --headless, metrics.txt)
+creature.anim.cost_full_us = 25
+creature.anim.cost_reduced_us = 6

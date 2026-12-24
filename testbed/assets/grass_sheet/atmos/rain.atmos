@@ -1,0 +1,10 @@
+# Rainy day over the grass sheet (docs/草浪.md): no sun, a grey sky that goes over into the fog. What is not here is as in
+# grass_sheet.params.
+sun.intensity = 0.05
+sun.angle_deg = 10
+sky.row = overcast
+sky.intensity = 0.6
+sky.fog = 0.7
+probe.sky_intensity = 0.6
+fog.density = 0.04
+bloom.intensity = 0.6

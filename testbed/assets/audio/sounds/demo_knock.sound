@@ -1,0 +1,14 @@
+# 试听：混响和回声用的敲击。
+file = gen:thud 220 0.08
+bus = effects
+volume_min = 0.9
+volume_max = 0.9
+pitch_min = 1
+pitch_max = 1
+attenuation = inverse
+distance_min = 2
+distance_max = 60
+rolloff = 1
+doppler = 1
+loop = 0
+max_instances = 4

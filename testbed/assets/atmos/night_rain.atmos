@@ -1,0 +1,8 @@
+# Rainy night: what is different from night.atmos. No moon behind the clouds, and more fog around the lamps.
+sun.intensity = 0.01
+sun.angle_deg = 10
+sky.intensity = 0.05
+sky.fog = 0.4
+probe.sky_intensity = 0.03
+fog.density = 0.007
+fog.inscatter_scale = 4

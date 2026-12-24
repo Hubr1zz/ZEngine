@@ -1,0 +1,27 @@
+# S3 metric scene: 6 m walk on flat ground, then a 90 degree turn. Baseline for LizardWalkTests.
+
+entity.lizard.transform.position = -3 0 0
+entity.lizard.transform.rotation = 0 -90 0
+entity.lizard.transform.scale = 1 1 1
+entity.lizard.behavior.source = games/Proto/assets/behaviors/lizard.params
+entity.lizard.creature.order = 0
+entity.lizard.creature.plan = games/Proto/assets/creatures/lizard.params
+
+entity.lizard_goal_1.transform.position = 3 0 0
+entity.lizard_goal_1.transform.rotation = 0 0 0
+entity.lizard_goal_1.transform.scale = 1 1 1
+entity.lizard_goal_1.goal.creature = entity.lizard
+entity.lizard_goal_1.goal.order = 0
+
+entity.lizard_goal_2.transform.position = 3 0 3
+entity.lizard_goal_2.transform.rotation = 0 0 0
+entity.lizard_goal_2.transform.scale = 1 1 1
+entity.lizard_goal_2.goal.creature = entity.lizard
+entity.lizard_goal_2.goal.order = 1
+
+entity.terrain.terrain.amplitude = 0
+entity.terrain.terrain.cell = 0.5
+entity.terrain.terrain.frequency = 0.35
+entity.terrain.terrain.octaves = 1
+entity.terrain.terrain.seed = 1
+entity.terrain.terrain.size = 12

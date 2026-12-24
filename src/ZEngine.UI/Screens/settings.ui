@@ -1,0 +1,114 @@
+# 设置界面。每一行绑定一项玩家设置（setting.*，docs/界面格式.md 第 5 节），改了立即生效并存到玩家本机。
+screen.focus = control.master
+
+control.settings.type = stack
+control.settings.background = color.surface.sunken 0.6
+control.settings.padding = space.xl
+
+control.panel.type = column
+control.panel.parent = control.settings
+control.panel.anchor = center
+control.panel.width = 720
+# 右边距留给滚动条：内容的右边缘仍然对齐
+control.panel.padding = space.xl space.md space.xl space.xl
+control.panel.gap = space.lg
+control.panel.background = color.surface.window 0.94
+control.panel.border = color.border
+control.panel.radius = radius.card
+control.panel.shadow = space.xl
+
+control.title.type = text
+control.title.parent = control.panel
+control.title.text = 设置
+control.title.font = font.title
+control.title.strong = true
+control.title.margin = 0 space.lg
+
+# 窗口放不下时只有这一段滚动，标题和返回按钮一直看得到
+control.list.type = scroll
+control.list.parent = control.panel
+control.list.min_height = 96
+control.list.gap = space.xs
+control.list.padding = 0 space.md 0 0
+
+control.sound.type = text
+control.sound.parent = control.list
+control.sound.text = 声音
+control.sound.font = font.small
+control.sound.color = color.text.muted
+control.sound.margin = 0 space.lg space.xs space.lg
+
+control.master.type = slider
+control.master.parent = control.list
+control.master.text = 总音量
+control.master.setting = setting.audio.master
+
+control.music.type = slider
+control.music.parent = control.list
+control.music.text = 音乐
+control.music.setting = setting.audio.music
+
+control.ambient.type = slider
+control.ambient.parent = control.list
+control.ambient.text = 环境
+control.ambient.setting = setting.audio.ambient
+
+control.effects.type = slider
+control.effects.parent = control.list
+control.effects.text = 效果
+control.effects.setting = setting.audio.effects
+
+control.interface.type = slider
+control.interface.parent = control.list
+control.interface.text = 界面
+control.interface.setting = setting.audio.interface
+
+control.controls.type = text
+control.controls.parent = control.list
+control.controls.text = 操作
+control.controls.font = font.small
+control.controls.color = color.text.muted
+control.controls.margin = space.lg space.lg space.xs space.lg
+
+control.mouse_speed.type = slider
+control.mouse_speed.parent = control.list
+control.mouse_speed.text = 鼠标灵敏度
+control.mouse_speed.setting = setting.mouse.sensitivity
+
+control.mouse_invert.type = toggle
+control.mouse_invert.parent = control.list
+control.mouse_invert.text = 鼠标上下反转
+control.mouse_invert.setting = setting.mouse.invert_y
+
+control.stick_speed.type = slider
+control.stick_speed.parent = control.list
+control.stick_speed.text = 摇杆灵敏度
+control.stick_speed.setting = setting.stick.sensitivity
+
+control.stick_invert.type = toggle
+control.stick_invert.parent = control.list
+control.stick_invert.text = 摇杆上下反转
+control.stick_invert.setting = setting.stick.invert_y
+
+control.display.type = text
+control.display.parent = control.list
+control.display.text = 画面
+control.display.font = font.small
+control.display.color = color.text.muted
+control.display.margin = space.lg space.lg space.xs space.lg
+
+control.window_mode.type = dropdown
+control.window_mode.parent = control.list
+control.window_mode.text = 显示方式
+control.window_mode.setting = setting.window.mode
+
+control.ui_scale.type = dropdown
+control.ui_scale.parent = control.list
+control.ui_scale.text = 界面大小
+control.ui_scale.setting = setting.ui.scale
+
+control.back.type = button
+control.back.parent = control.panel
+control.back.text = 返回
+control.back.action = back
+control.back.margin = 0 space.md 0 0

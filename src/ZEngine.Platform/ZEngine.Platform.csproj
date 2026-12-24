@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SDL3 window, keyboard, mouse and gamepads (ppy.SDL3-CS ships SDL3.dll for win-x64), and the input map. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ppy.SDL3-CS" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Menu keys of games whose input map does not bind them. -->
+    <EmbeddedResource Include="ui.params" LogicalName="ZEngine.Platform.ui.params" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+    <InternalsVisibleTo Include="Proto.Tests" />
+  </ItemGroup>
+</Project>

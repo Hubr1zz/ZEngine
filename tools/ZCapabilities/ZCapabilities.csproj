@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Generates docs/generated/能力清单.md: what the engine offers a game (components, connection interfaces, commands), for AI
+    agents that do not know this engine. Run via tools/gen-capabilities.ps1. The components come from the running registration
+    code, the rest from the source text.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <ProjectReference Include="..\..\src\ZEngine.Runtime\ZEngine.Runtime.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\ZIndex\DocText.cs" Link="ZIndex\DocText.cs" />
+    <Compile Include="..\ZIndex\GeneratedDocument.cs" Link="ZIndex\GeneratedDocument.cs" />
+    <Compile Include="..\ZIndex\Whitespace.cs" Link="ZIndex\Whitespace.cs" />
+  </ItemGroup>
+</Project>

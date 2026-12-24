@@ -1,0 +1,16 @@
+# Dressing in a streamed world: a dry hall and a damp corridor, each with its own .dressing.
+# ZTestbed --scene testbed/assets/worlds/overgrown_rooms/overgrown_rooms.world --play   (format: docs/场景格式.md 第 9 节)
+
+region.hall.file = hall.scene
+region.corridor.file = corridor.scene
+
+passage.hall_corridor.from = entity.hall
+passage.hall_corridor.to = entity.corridor
+passage.hall_corridor.position = 8 1.5 0
+passage.hall_corridor.size = 0.6 3 3
+
+stream.cell = 16
+stream.active_radius = 8
+stream.focus_speed = 10
+stream.keep_margin = 8
+stream.activation_ticks = 60

@@ -1,0 +1,120 @@
+# Light leak test (docs/探针漏光方案.md): a closed room under a very bright sky. Its walls are thinner than the probe
+# spacing and stand between the probes; the east wall is 5 cm thick, a partition of 10 cm splits the room, a screen stands
+# oblique. No daylight gets in, so bright edges, stripes or corners are light that went through a wall.
+
+entity.ceiling.transform.position = 5.325 4.4 3.85
+entity.ceiling.transform.rotation = 0 0 0
+entity.ceiling.transform.scale = 1 1 1
+entity.ceiling.box.material = metal
+entity.ceiling.box.size = 10.25 0.2 7.4
+
+entity.crate.transform.position = 2.8 0.9 3.35
+entity.crate.transform.rotation = 0 0 0
+entity.crate.transform.scale = 1 1 1
+entity.crate.box.material = root
+entity.crate.box.size = 1.2 1.2 1.2
+
+entity.crate_small.transform.position = 6.3 0.6 1.55
+entity.crate_small.transform.rotation = 0 0 0
+entity.crate_small.transform.scale = 1 1 1
+entity.crate_small.box.material = root
+entity.crate_small.box.size = 0.6 0.6 0.6
+
+entity.floor.transform.position = 5.325 0.2 3.85
+entity.floor.transform.rotation = 0 0 0
+entity.floor.transform.scale = 1 1 1
+entity.floor.box.material = floor
+entity.floor.box.size = 10.25 0.2 7.4
+
+entity.lamp_east.transform.position = 6.9 3.3 3.85
+entity.lamp_east.transform.rotation = 0 0 0
+entity.lamp_east.transform.scale = 1 1 1
+entity.lamp_east.light.bounce_row = none
+entity.lamp_east.light.color = 1 0.86 0.68
+entity.lamp_east.light.follow_sky = 0
+entity.lamp_east.light.inner_cone = 0
+entity.lamp_east.light.intensity = 40
+entity.lamp_east.light.outer_cone = 45
+entity.lamp_east.light.range = 14
+entity.lamp_east.light.scatter_distance = 0
+entity.lamp_east.light.scatter_intensity = 0
+entity.lamp_east.light.scatter_radius = 8
+entity.lamp_east.light.tint = 0
+entity.lamp_east.light.type = point
+entity.lamp_east.light.vol_intensity = 1
+entity.lamp_east.light.vol_range = 0
+
+entity.lamp_west.transform.position = 1.9 3.3 3.85
+entity.lamp_west.transform.rotation = 0 0 0
+entity.lamp_west.transform.scale = 1 1 1
+entity.lamp_west.light.bounce_row = none
+entity.lamp_west.light.color = 1 0.86 0.68
+entity.lamp_west.light.follow_sky = 0
+entity.lamp_west.light.inner_cone = 0
+entity.lamp_west.light.intensity = 4
+entity.lamp_west.light.outer_cone = 45
+entity.lamp_west.light.range = 14
+entity.lamp_west.light.scatter_distance = 0
+entity.lamp_west.light.scatter_intensity = 0
+entity.lamp_west.light.scatter_radius = 8
+entity.lamp_west.light.tint = 0
+entity.lamp_west.light.type = point
+entity.lamp_west.light.vol_intensity = 1
+entity.lamp_west.light.vol_range = 0
+
+entity.partition.transform.position = 4.65 2.3 2.55
+entity.partition.transform.rotation = 0 0 0
+entity.partition.transform.scale = 1 1 1
+entity.partition.box.material = wall_ceramic
+entity.partition.box.size = 0.1 4.2 4.6
+
+entity.pillar.transform.position = 7.55 2.3 2.5
+entity.pillar.transform.rotation = 0 0 0
+entity.pillar.transform.scale = 1 1 1
+entity.pillar.box.material = metal
+entity.pillar.box.size = 0.3 4 0.3
+
+entity.screen.transform.position = 8.9 1.3 5.35
+entity.screen.transform.rotation = 0 30 0
+entity.screen.transform.scale = 1 1 1
+entity.screen.box.material = wall_ceramic
+entity.screen.box.size = 2 2 0.1
+
+entity.view_corner.transform.position = 9.4 2.1 6.65
+entity.view_corner.transform.rotation = -5 50 0
+entity.view_corner.transform.scale = 1 1 1
+entity.view_corner.camera.default = 1
+
+entity.view_east.transform.position = 5.4 2.1 6.35
+entity.view_east.transform.rotation = -5 -60 0
+entity.view_east.transform.scale = 1 1 1
+entity.view_east.camera.default = 0
+
+entity.view_west.transform.position = 4 2.1 6.75
+entity.view_west.transform.rotation = -8 40 0
+entity.view_west.transform.scale = 1 1 1
+entity.view_west.camera.default = 0
+
+entity.wall_east_thin.transform.position = 10.425 2.3 3.85
+entity.wall_east_thin.transform.rotation = 0 0 0
+entity.wall_east_thin.transform.scale = 1 1 1
+entity.wall_east_thin.box.material = wall_ceramic
+entity.wall_east_thin.box.size = 0.05 4.4 7.4
+
+entity.wall_north.transform.position = 5.325 2.3 0.25
+entity.wall_north.transform.rotation = 0 0 0
+entity.wall_north.transform.scale = 1 1 1
+entity.wall_north.box.material = wall_ceramic
+entity.wall_north.box.size = 10.25 4.4 0.2
+
+entity.wall_south.transform.position = 5.325 2.3 7.45
+entity.wall_south.transform.rotation = 0 0 0
+entity.wall_south.transform.scale = 1 1 1
+entity.wall_south.box.material = wall_ceramic
+entity.wall_south.box.size = 10.25 4.4 0.2
+
+entity.wall_west.transform.position = 0.3 2.3 3.85
+entity.wall_west.transform.rotation = 0 0 0
+entity.wall_west.transform.scale = 1 1 1
+entity.wall_west.box.material = wall_ceramic
+entity.wall_west.box.size = 0.2 4.4 7.4

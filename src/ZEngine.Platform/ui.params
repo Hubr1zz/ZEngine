@@ -1,0 +1,21 @@
+# 菜单键位的默认值：游戏的映射表没有绑定某个 ui.* 动作时用这里的（InputMap.WithMenuDefaults）。编进程序集，改了要重新编译。
+# 写法见 docs/输入映射格式.md。
+
+key.ui.up = up
+key.ui.down = down
+key.ui.left = left
+key.ui.right = right
+key.ui.confirm = enter space
+key.ui.back = escape
+key.ui.menu = escape
+pad.ui.up = dpad_up left_stick_up
+pad.ui.down = dpad_down left_stick_down
+pad.ui.left = dpad_left left_stick_left
+pad.ui.right = dpad_right left_stick_right
+pad.ui.confirm = south
+pad.ui.back = east
+pad.ui.menu = start
+pad.deadzone.ui.up = 0.5
+pad.deadzone.ui.down = 0.5
+pad.deadzone.ui.left = 0.5
+pad.deadzone.ui.right = 0.5

@@ -1,0 +1,14 @@
+# 试听：多普勒用的持续音。
+file = gen:sine 330 2
+bus = effects
+volume_min = 0.8
+volume_max = 0.8
+pitch_min = 1
+pitch_max = 1
+attenuation = inverse
+distance_min = 4
+distance_max = 200
+rolloff = 1
+doppler = 1
+loop = 1
+max_instances = 1

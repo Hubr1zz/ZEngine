@@ -1,0 +1,37 @@
+<Solution>
+  <Folder Name="/games/">
+    <Project Path="games/Empty/Empty.csproj" />
+    <Project Path="games/Empty.App/Empty.App.csproj" />
+    <Project Path="games/Empty.Editor/Empty.Editor.csproj" />
+    <Project Path="games/Empty.Tests/Empty.Tests.csproj" />
+    <Project Path="games/Proto/Proto.csproj" />
+    <Project Path="games/Proto.App/Proto.App.csproj" />
+    <Project Path="games/Proto.Tests/Proto.Tests.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ZEngine.Analyzers/ZEngine.Analyzers.csproj" />
+    <Project Path="src/ZEngine.Animation/ZEngine.Animation.csproj" />
+    <Project Path="src/ZEngine.Audio/ZEngine.Audio.csproj" />
+    <Project Path="src/ZEngine.Core/ZEngine.Core.csproj" />
+    <Project Path="src/ZEngine.Editor/ZEngine.Editor.csproj" />
+    <Project Path="src/ZEngine.Platform/ZEngine.Platform.csproj" />
+    <Project Path="src/ZEngine.Render/ZEngine.Render.csproj" />
+    <Project Path="src/ZEngine.Runtime/ZEngine.Runtime.csproj" />
+    <Project Path="src/ZEngine.Simulation/ZEngine.Simulation.csproj" />
+    <Project Path="src/ZEngine.Streaming/ZEngine.Streaming.csproj" />
+    <Project Path="src/ZEngine.Tools/ZEngine.Tools.csproj" />
+    <Project Path="src/ZEngine.UI/ZEngine.UI.csproj" />
+    <Project Path="src/ZEngine.WebGPU/ZEngine.WebGPU.csproj" />
+  </Folder>
+  <Folder Name="/testbed/">
+    <Project Path="testbed/ZTestbed/ZTestbed.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZEngine.Tests/ZEngine.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ZCapabilities/ZCapabilities.csproj" />
+    <Project Path="tools/ZCompare/ZCompare.csproj" />
+    <Project Path="tools/ZIndex/ZIndex.csproj" />
+  </Folder>
+</Solution>

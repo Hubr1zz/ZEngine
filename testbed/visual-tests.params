@@ -1,0 +1,117 @@
+# 画面比对的测试场景清单（docs/离线测试与检查入口.md 第 10 节，docs/并行开发设计.md 5.2）。
+# 每次检查把这里的场景全部渲染一遍，与参照提交（主干）的代码渲染出的图逐像素比对。
+# 这份文件保留的是"要看哪些地方"，不是"该长什么样"：仓库里不存基准图。
+#
+# 改这份文件会进核对页：调大容差、删除场景、改场景的任何字段。新增的场景标"新增"，由人看过。
+#
+# tolerance.channel  一个像素任一通道与参照相差超过这个值（0..255）就算"有差异"。
+# tolerance.pixels   有差异的像素占比（0..1）超过这个值，场景进核对页。
+# 两个数值作者已定（2026-12-20）：同一显卡、同一驱动下实测两次渲染逐位一致（噪声为 0），
+# 所以只放过肉眼不可见的末位抖动。单个场景可用 scene.<名字>.tolerance.channel / .pixels 覆盖。
+tolerance.channel = 2
+tolerance.pixels = 0.0005
+
+# scene.<名字>.scene    内置场景名，或相对仓库根的场景文件
+#              .params   渲染参数文件
+#              .camera   default（场景默认机位）、场景文件里的相机序号或名字、或 px,py,pz,yawDeg,pitchDeg
+#              .size     分辨率 宽x高
+#              .frames   渲染帧数，取最后一帧（TAA、雾的时间累积靠它收敛）
+#              .seed     世界种子
+#              .content  这张图还依赖的文件或目录（空格分隔，没有写 none）；它们的改动算"场景内容改动"
+scene.triangle.scene = triangle
+scene.triangle.params = testbed/assets/testbed.params
+scene.triangle.camera = default
+scene.triangle.size = 1280x720
+scene.triangle.frames = 1
+scene.triangle.seed = 1
+scene.triangle.content = none
+
+scene.a2_shaft.scene = testbed/assets/a2_shaft.scene
+scene.a2_shaft.params = testbed/assets/a2_shaft.params
+scene.a2_shaft.camera = default
+scene.a2_shaft.size = 1280x720
+scene.a2_shaft.frames = 1
+scene.a2_shaft.seed = 1
+scene.a2_shaft.content = testbed/assets/a2_shaft.glb testbed/assets/a2_shaft.dressing testbed/assets/a2_shaft.materials testbed/assets/palettes testbed/assets/particles
+
+scene.creatures.scene = creatures
+scene.creatures.params = testbed/assets/testbed.params
+scene.creatures.camera = default
+scene.creatures.size = 640x360
+scene.creatures.frames = 120
+scene.creatures.seed = 1
+scene.creatures.content = games/Proto/assets
+
+scene.meadow.scene = testbed/assets/meadow/meadow.scene
+scene.meadow.params = testbed/assets/meadow/meadow.params
+scene.meadow.camera = default
+scene.meadow.size = 1280x720
+scene.meadow.frames = 60
+scene.meadow.seed = 1
+scene.meadow.content = testbed/assets/meadow testbed/assets/palettes testbed/greybox/gen_meadow.py
+
+scene.pond.scene = testbed/assets/pond/pond.scene
+scene.pond.params = testbed/assets/pond/pond.params
+scene.pond.camera = default
+scene.pond.size = 1280x720
+scene.pond.frames = 120
+scene.pond.seed = 1
+scene.pond.content = testbed/assets/pond testbed/assets/palettes testbed/greybox/gen_meadow.py
+
+scene.grass_sheet.scene = testbed/assets/grass_sheet/grass_sheet.scene
+scene.grass_sheet.params = testbed/assets/grass_sheet/grass_sheet.params
+scene.grass_sheet.camera = default
+scene.grass_sheet.size = 1280x720
+scene.grass_sheet.frames = 61
+scene.grass_sheet.seed = 1
+scene.grass_sheet.content = testbed/assets/grass_sheet testbed/greybox/gen_grass_sheet.py
+
+scene.rainyard.scene = testbed/assets/rainyard.scene
+scene.rainyard.params = testbed/assets/rainyard.params
+scene.rainyard.camera = default
+scene.rainyard.size = 1280x720
+scene.rainyard.frames = 30
+scene.rainyard.seed = 1
+scene.rainyard.content = testbed/assets/rainyard.params testbed/assets/rainyard.materials testbed/assets/prefabs testbed/assets/palettes testbed/assets/particles
+
+scene.three_rooms.scene = testbed/assets/worlds/three_rooms/three_rooms.world
+scene.three_rooms.params = testbed/assets/worlds/three_rooms/three_rooms.params
+scene.three_rooms.camera = view_hall
+scene.three_rooms.size = 1280x720
+scene.three_rooms.frames = 1
+scene.three_rooms.seed = 1
+scene.three_rooms.content = testbed/assets/worlds/three_rooms testbed/assets/palettes
+
+scene.palette_rooms.scene = testbed/assets/worlds/palette_rooms/palette_rooms.world
+scene.palette_rooms.params = testbed/assets/worlds/palette_rooms/palette_rooms.params
+scene.palette_rooms.camera = view_hall
+scene.palette_rooms.size = 1280x720
+scene.palette_rooms.frames = 1
+scene.palette_rooms.seed = 1
+scene.palette_rooms.content = testbed/assets/worlds/palette_rooms testbed/assets/palettes
+
+scene.rain_house.scene = testbed/assets/worlds/rain_house/rain_house.world
+scene.rain_house.params = testbed/assets/worlds/rain_house/rain_house.params
+scene.rain_house.camera = view_yard
+scene.rain_house.size = 1280x720
+scene.rain_house.frames = 30
+scene.rain_house.seed = 1
+scene.rain_house.content = testbed/assets/worlds/rain_house testbed/assets/palettes testbed/assets/particles
+
+# 封闭的薄墙房间，外面天空很亮：室内有天光就是探针漏光（docs/探针漏光方案.md）。
+scene.thin_walls.scene = testbed/assets/thin_walls.scene
+scene.thin_walls.params = testbed/assets/thin_walls.params
+scene.thin_walls.camera = view_corner
+scene.thin_walls.size = 1280x720
+scene.thin_walls.frames = 1
+scene.thin_walls.seed = 1
+scene.thin_walls.content = testbed/assets/thin_walls.params testbed/assets/thin_walls.materials testbed/assets/palettes
+
+# 带缝厚墙的暗厅：一盏远处带阴影的聚光灯切出五道真光柱，落点是它的直接光（docs/预研规划.md 第 5 节"真光柱"）。
+scene.light_shafts.scene = testbed/assets/light_shafts.scene
+scene.light_shafts.params = testbed/assets/light_shafts.params
+scene.light_shafts.camera = view_hall
+scene.light_shafts.size = 1280x720
+scene.light_shafts.frames = 32
+scene.light_shafts.seed = 1
+scene.light_shafts.content = testbed/assets/light_shafts.params testbed/assets/light_shafts.materials testbed/assets/palettes

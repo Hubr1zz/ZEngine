@@ -1,0 +1,21 @@
+# S3 metric scene: 8 m walk in a straight line over bumpy ground (no blocks). Bound to LizardWalkTests.
+
+entity.lizard.transform.position = -4 0 0
+entity.lizard.transform.rotation = 0 -90 0
+entity.lizard.transform.scale = 1 1 1
+entity.lizard.behavior.source = games/Proto/assets/behaviors/lizard.params
+entity.lizard.creature.order = 0
+entity.lizard.creature.plan = games/Proto/assets/creatures/lizard.params
+
+entity.lizard_goal_1.transform.position = 4 0 0
+entity.lizard_goal_1.transform.rotation = 0 0 0
+entity.lizard_goal_1.transform.scale = 1 1 1
+entity.lizard_goal_1.goal.creature = entity.lizard
+entity.lizard_goal_1.goal.order = 0
+
+entity.terrain.terrain.amplitude = 0.3
+entity.terrain.terrain.cell = 0.25
+entity.terrain.terrain.frequency = 0.35
+entity.terrain.terrain.octaves = 3
+entity.terrain.terrain.seed = 11
+entity.terrain.terrain.size = 12

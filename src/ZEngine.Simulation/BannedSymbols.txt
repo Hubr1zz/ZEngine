@@ -1,0 +1,9 @@
+P:System.DateTime.Now;Wall-clock time is non-deterministic
+P:System.DateTime.UtcNow;Wall-clock time is non-deterministic
+P:System.Random.Shared;Use World's seeded generator
+M:System.Random.#ctor;Use World's seeded generator
+M:System.Random.#ctor(System.Int32);Use World's seeded generator
+P:System.Environment.TickCount;Timers are non-deterministic
+P:System.Environment.TickCount64;Timers are non-deterministic
+T:System.Diagnostics.Stopwatch;Timers are non-deterministic
+M:System.Guid.NewGuid;Random GUIDs are non-deterministic

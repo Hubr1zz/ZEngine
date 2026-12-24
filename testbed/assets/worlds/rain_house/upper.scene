@@ -1,0 +1,103 @@
+# Upper floor of the rain test house, with the hole above the room below and the roof over both. Open to the front.
+
+entity.upper.transform.position = 0 4.75 -14
+entity.upper.transform.rotation = 0 0 0
+entity.upper.transform.scale = 1 1 1
+entity.upper.region.far_only = 0
+entity.upper.region.size = 16 3.5 12
+entity.upper.region.view_distance = 60
+
+entity.upper_back.transform.position = 0 4.6 -19.85
+entity.upper_back.transform.rotation = 0 0 0
+entity.upper_back.transform.scale = 1 1 1
+entity.upper_back.box.material = wall_ceramic
+entity.upper_back.box.size = 16 2.8 0.3
+entity.upper_back.collider.shape = box
+entity.upper_back.collider.size = 16 2.8 0.3
+
+entity.upper_floor_east.transform.position = 7 3.1 -14
+entity.upper_floor_east.transform.rotation = 0 0 0
+entity.upper_floor_east.transform.scale = 1 1 1
+entity.upper_floor_east.box.material = floor
+entity.upper_floor_east.box.size = 2 0.2 12
+entity.upper_floor_east.collider.shape = box
+entity.upper_floor_east.collider.size = 2 0.2 12
+
+entity.upper_floor_north.transform.position = 4 3.1 -19
+entity.upper_floor_north.transform.rotation = 0 0 0
+entity.upper_floor_north.transform.scale = 1 1 1
+entity.upper_floor_north.box.material = floor
+entity.upper_floor_north.box.size = 4 0.2 2
+entity.upper_floor_north.collider.shape = box
+entity.upper_floor_north.collider.size = 4 0.2 2
+
+entity.upper_floor_south.transform.position = 4 3.1 -11
+entity.upper_floor_south.transform.rotation = 0 0 0
+entity.upper_floor_south.transform.scale = 1 1 1
+entity.upper_floor_south.box.material = floor
+entity.upper_floor_south.box.size = 4 0.2 6
+entity.upper_floor_south.collider.shape = box
+entity.upper_floor_south.collider.size = 4 0.2 6
+
+entity.upper_floor_west.transform.position = -3 3.1 -14
+entity.upper_floor_west.transform.rotation = 0 0 0
+entity.upper_floor_west.transform.scale = 1 1 1
+entity.upper_floor_west.box.material = floor
+entity.upper_floor_west.box.size = 10 0.2 12
+entity.upper_floor_west.collider.shape = box
+entity.upper_floor_west.collider.size = 10 0.2 12
+
+entity.upper_lamp.transform.position = -2 5.4 -13
+entity.upper_lamp.transform.rotation = 0 0 0
+entity.upper_lamp.transform.scale = 1 1 1
+entity.upper_lamp.light.bounce_row = none
+entity.upper_lamp.light.color = 1 0.86 0.68
+entity.upper_lamp.light.follow_sky = 0
+entity.upper_lamp.light.inner_cone = 0
+entity.upper_lamp.light.intensity = 10
+entity.upper_lamp.light.outer_cone = 45
+entity.upper_lamp.light.range = 12
+entity.upper_lamp.light.scatter_distance = 0
+entity.upper_lamp.light.scatter_intensity = 0
+entity.upper_lamp.light.scatter_radius = 8
+entity.upper_lamp.light.tint = 0
+entity.upper_lamp.light.type = point
+entity.upper_lamp.light.vol_intensity = 1
+entity.upper_lamp.light.vol_range = 0
+
+entity.upper_left.transform.position = -7.85 4.6 -13.85
+entity.upper_left.transform.rotation = 0 0 0
+entity.upper_left.transform.scale = 1 1 1
+entity.upper_left.box.material = wall_ceramic
+entity.upper_left.box.size = 0.3 2.8 11.7
+entity.upper_left.collider.shape = box
+entity.upper_left.collider.size = 0.3 2.8 11.7
+
+entity.upper_right.transform.position = 7.85 4.6 -13.85
+entity.upper_right.transform.rotation = 0 0 0
+entity.upper_right.transform.scale = 1 1 1
+entity.upper_right.box.material = wall_ceramic
+entity.upper_right.box.size = 0.3 2.8 11.7
+entity.upper_right.collider.shape = box
+entity.upper_right.collider.size = 0.3 2.8 11.7
+
+entity.upper_roof.transform.position = 0 6.1 -14
+entity.upper_roof.transform.rotation = 0 0 0
+entity.upper_roof.transform.scale = 1 1 1
+entity.upper_roof.box.material = metal
+entity.upper_roof.box.size = 17.2 0.2 13.2
+entity.upper_roof.collider.shape = box
+entity.upper_roof.collider.size = 17.2 0.2 13.2
+
+entity.upper_sill.transform.position = 0 3.65 -8.15
+entity.upper_sill.transform.rotation = 0 0 0
+entity.upper_sill.transform.scale = 1 1 1
+entity.upper_sill.box.material = wall_ceramic
+entity.upper_sill.box.size = 15.4 0.9 0.3
+entity.upper_sill.collider.shape = box
+entity.upper_sill.collider.size = 15.4 0.9 0.3
+
+entity.view_upper.transform.position = -6 5 -9.5
+entity.view_upper.transform.rotation = -14 -60 0
+entity.view_upper.transform.scale = 1 1 1
+entity.view_upper.camera.default = 0

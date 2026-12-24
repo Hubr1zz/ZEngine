@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Trunk-versus-branch picture comparison, the text changes a human must review, and the review page
+    (docs/离线测试与检查入口.md section 10). Runs ZTestbed as a child process; references WebGPU only to read the
+    adapter name and driver version for the reference cache key.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ZCompare</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.WebGPU\ZEngine.WebGPU.csproj" />
+    <PackageReference Include="StbImageSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+  </ItemGroup>
+</Project>

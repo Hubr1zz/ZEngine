@@ -1,0 +1,138 @@
+# Real light shafts (docs/预研规划.md section 5 "真光柱"): a dark hall whose thick east wall has five slits. One spot light
+# 40 m away casts the shadow map that cuts five beams out of the thin fog; where they end on the floor is its direct light.
+# Everything else is lit by what the floor and walls bounce back.
+
+entity.altar.transform.position = 0 0.5 -10.5
+entity.altar.transform.rotation = 0 0 0
+entity.altar.transform.scale = 1 1 1
+entity.altar.box.material = root
+entity.altar.box.size = 3 1 1.6
+
+entity.altar_step.transform.position = 0 0.15 -10
+entity.altar_step.transform.rotation = 0 0 0
+entity.altar_step.transform.scale = 1 1 1
+entity.altar_step.box.material = floor
+entity.altar_step.box.size = 5 0.3 4
+
+entity.ceiling.transform.position = 0.6 10.25 0
+entity.ceiling.transform.rotation = 0 0 0
+entity.ceiling.transform.scale = 1 1 1
+entity.ceiling.box.material = wall_ceramic
+entity.ceiling.box.size = 13.2 0.5 27
+
+entity.floor.transform.position = 0.6 -0.25 0
+entity.floor.transform.rotation = 0 0 0
+entity.floor.transform.scale = 1 1 1
+entity.floor.box.material = floor
+entity.floor.box.size = 13.2 0.5 27
+
+entity.pillar_0.transform.position = -3.2 5 -9
+entity.pillar_0.transform.rotation = 0 0 0
+entity.pillar_0.transform.scale = 1 1 1
+entity.pillar_0.box.material = wall_ceramic
+entity.pillar_0.box.size = 0.8 10 0.8
+
+entity.pillar_1.transform.position = -3.2 5 -3
+entity.pillar_1.transform.rotation = 0 0 0
+entity.pillar_1.transform.scale = 1 1 1
+entity.pillar_1.box.material = wall_ceramic
+entity.pillar_1.box.size = 0.8 10 0.8
+
+entity.pillar_2.transform.position = -3.2 5 3
+entity.pillar_2.transform.rotation = 0 0 0
+entity.pillar_2.transform.scale = 1 1 1
+entity.pillar_2.box.material = wall_ceramic
+entity.pillar_2.box.size = 0.8 10 0.8
+
+entity.pillar_3.transform.position = -3.2 5 9
+entity.pillar_3.transform.rotation = 0 0 0
+entity.pillar_3.transform.scale = 1 1 1
+entity.pillar_3.box.material = wall_ceramic
+entity.pillar_3.box.size = 0.8 10 0.8
+
+entity.sun_lamp.transform.position = 33 28 3
+entity.sun_lamp.transform.rotation = -39 90 0
+entity.sun_lamp.transform.scale = 1 1 1
+entity.sun_lamp.light.bounce_row = none
+entity.sun_lamp.light.color = 1 0.8 0.5
+entity.sun_lamp.light.follow_sky = 0
+entity.sun_lamp.light.inner_cone = 22
+entity.sun_lamp.light.intensity = 9000
+entity.sun_lamp.light.outer_cone = 26
+entity.sun_lamp.light.range = 90
+entity.sun_lamp.light.scatter_distance = 42.5
+entity.sun_lamp.light.scatter_intensity = 8
+entity.sun_lamp.light.scatter_radius = 18
+entity.sun_lamp.light.tint = 0
+entity.sun_lamp.light.type = spot
+entity.sun_lamp.light.vol_intensity = 1
+entity.sun_lamp.light.vol_range = 0
+
+entity.view_floor.transform.position = -4.2 4.5 2.5
+entity.view_floor.transform.rotation = -32 -60 0
+entity.view_floor.transform.scale = 1 1 1
+entity.view_floor.camera.default = 0
+
+entity.view_hall.transform.position = -1.2 1.7 12.6
+entity.view_hall.transform.rotation = 6 -4 0
+entity.view_hall.transform.scale = 1 1 1
+entity.view_hall.camera.default = 1
+
+entity.view_slits.transform.position = -2.2 1.7 11.5
+entity.view_slits.transform.rotation = 8 -18 0
+entity.view_slits.transform.scale = 1 1 1
+entity.view_slits.camera.default = 0
+
+entity.wall_east_0.transform.position = 5.6 5 -11.25
+entity.wall_east_0.transform.rotation = 0 0 0
+entity.wall_east_0.transform.scale = 1 1 1
+entity.wall_east_0.box.material = wall_ceramic
+entity.wall_east_0.box.size = 1.2 10 3.5
+
+entity.wall_east_1.transform.position = 5.6 5 -6.75
+entity.wall_east_1.transform.rotation = 0 0 0
+entity.wall_east_1.transform.scale = 1 1 1
+entity.wall_east_1.box.material = wall_ceramic
+entity.wall_east_1.box.size = 1.2 10 3.5
+
+entity.wall_east_2.transform.position = 5.6 5 -2.25
+entity.wall_east_2.transform.rotation = 0 0 0
+entity.wall_east_2.transform.scale = 1 1 1
+entity.wall_east_2.box.material = wall_ceramic
+entity.wall_east_2.box.size = 1.2 10 3.5
+
+entity.wall_east_3.transform.position = 5.6 5 2.25
+entity.wall_east_3.transform.rotation = 0 0 0
+entity.wall_east_3.transform.scale = 1 1 1
+entity.wall_east_3.box.material = wall_ceramic
+entity.wall_east_3.box.size = 1.2 10 3.5
+
+entity.wall_east_4.transform.position = 5.6 5 6.75
+entity.wall_east_4.transform.rotation = 0 0 0
+entity.wall_east_4.transform.scale = 1 1 1
+entity.wall_east_4.box.material = wall_ceramic
+entity.wall_east_4.box.size = 1.2 10 3.5
+
+entity.wall_east_5.transform.position = 5.6 5 11.25
+entity.wall_east_5.transform.rotation = 0 0 0
+entity.wall_east_5.transform.scale = 1 1 1
+entity.wall_east_5.box.material = wall_ceramic
+entity.wall_east_5.box.size = 1.2 10 3.5
+
+entity.wall_north.transform.position = 0.6 5 -13.25
+entity.wall_north.transform.rotation = 0 0 0
+entity.wall_north.transform.scale = 1 1 1
+entity.wall_north.box.material = wall_ceramic
+entity.wall_north.box.size = 11.2 10 0.5
+
+entity.wall_south.transform.position = 0.6 5 13.25
+entity.wall_south.transform.rotation = 0 0 0
+entity.wall_south.transform.scale = 1 1 1
+entity.wall_south.box.material = wall_ceramic
+entity.wall_south.box.size = 11.2 10 0.5
+
+entity.wall_west.transform.position = -5.5 5 0
+entity.wall_west.transform.rotation = 0 0 0
+entity.wall_west.transform.scale = 1 1 1
+entity.wall_west.box.material = wall_ceramic
+entity.wall_west.box.size = 1 10 27

@@ -1,0 +1,24 @@
+# Test world of the region palettes (docs/场景格式.md 第 9 节): the rooms of three_rooms, the hall warm, the corridor cold, the
+# store with the palette of the world. The colors of surfaces and fog change over the two doorways.
+# ZTestbed --scene testbed/assets/worlds/palette_rooms/palette_rooms.world --play
+
+region.hall.file = hall.scene
+region.corridor.file = corridor.scene
+region.store.file = store.scene
+
+passage.hall_corridor.from = entity.hall
+passage.hall_corridor.to = entity.corridor
+passage.hall_corridor.position = 8 1.5 0
+passage.hall_corridor.size = 0.6 3 3
+
+passage.corridor_store.from = entity.corridor
+passage.corridor_store.to = entity.store
+passage.corridor_store.position = 32 1.5 0
+passage.corridor_store.size = 0.6 3 3
+
+# Cells of 16 m. The player moves at most 5 m/s; 10 leaves room. Requested within 8 + 10 x 60 / 60 = 18 m, released beyond 26 m.
+stream.cell = 16
+stream.active_radius = 8
+stream.focus_speed = 10
+stream.keep_margin = 8
+stream.activation_ticks = 60

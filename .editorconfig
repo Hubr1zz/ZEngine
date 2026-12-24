@@ -1,0 +1,34 @@
+root = true
+
+[*.cs]
+# Heap allocation analyzers (Microsoft.CodeAnalysis.PerformanceSensitiveAnalyzers). They only report inside methods marked
+# [PerformanceSensitive]; warnings are errors in this repo (docs/性能与资源设计.md, section 7).
+dotnet_diagnostic.HAA0101.severity = warning
+dotnet_diagnostic.HAA0102.severity = warning
+dotnet_diagnostic.HAA0201.severity = warning
+dotnet_diagnostic.HAA0202.severity = warning
+dotnet_diagnostic.HAA0301.severity = warning
+dotnet_diagnostic.HAA0302.severity = warning
+dotnet_diagnostic.HAA0303.severity = warning
+dotnet_diagnostic.HAA0401.severity = warning
+dotnet_diagnostic.HAA0501.severity = warning
+dotnet_diagnostic.HAA0502.severity = warning
+dotnet_diagnostic.HAA0503.severity = warning
+dotnet_diagnostic.HAA0504.severity = warning
+dotnet_diagnostic.HAA0505.severity = warning
+dotnet_diagnostic.HAA0506.severity = warning
+dotnet_diagnostic.HAA0601.severity = warning
+dotnet_diagnostic.HAA0602.severity = warning
+dotnet_diagnostic.HAA0603.severity = warning
+
+# GPU-mirrored structs and column data use public fields on purpose (layout matches the buffer, no accessor copies).
+dotnet_diagnostic.CA1051.severity = none
+# Names like "end" only collide with Visual Basic keywords; the engine has no Visual Basic consumers.
+dotnet_diagnostic.CA1716.severity = none
+
+[src/ZEngine.WebGPU/Generated/**.cs]
+generated_code = true
+
+[src/ZEngine.WebGPU/**.cs]
+# Binding names mirror the webgpu.h / wgpu.h C identifiers (WGPU_DEPTH_CLEAR_VALUE_UNDEFINED) so they can be looked up there.
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,153 @@
+# Yard of the rain test world (rain_house.world): 240 m of open ground, longer than the near layer of the rain map, with
+# shelters that keep a dry patch each. Two puddle masks: a hollow before the house, a dry path to its door.
+
+entity.dry_path.transform.position = 0 0 -5
+entity.dry_path.transform.rotation = 0 0 0
+entity.dry_path.transform.scale = 1 1 1
+entity.dry_path.puddle_mask.delta = -1
+entity.dry_path.puddle_mask.radius = 1.6
+
+entity.ground.transform.position = 0 -0.1 16
+entity.ground.transform.rotation = 0 0 0
+entity.ground.transform.scale = 1 1 1
+entity.ground.box.material = floor
+entity.ground.box.size = 240 0.2 48
+entity.ground.collider.shape = box
+entity.ground.collider.size = 240 0.2 48
+
+entity.hollow.transform.position = 3 0 1
+entity.hollow.transform.rotation = 0 0 0
+entity.hollow.transform.scale = 1 1 1
+entity.hollow.puddle_mask.delta = 0.4
+entity.hollow.puddle_mask.radius = 2.5
+
+entity.shelter_1_back.transform.position = -100 1.4 8.15
+entity.shelter_1_back.transform.rotation = 0 0 0
+entity.shelter_1_back.transform.scale = 1 1 1
+entity.shelter_1_back.box.material = wall_ceramic
+entity.shelter_1_back.box.size = 6 2.8 0.3
+entity.shelter_1_back.collider.shape = box
+entity.shelter_1_back.collider.size = 6 2.8 0.3
+
+entity.shelter_1_roof.transform.position = -100 2.9 11
+entity.shelter_1_roof.transform.rotation = 0 0 0
+entity.shelter_1_roof.transform.scale = 1 1 1
+entity.shelter_1_roof.box.material = metal
+entity.shelter_1_roof.box.size = 6 0.2 6
+entity.shelter_1_roof.collider.shape = box
+entity.shelter_1_roof.collider.size = 6 0.2 6
+
+entity.shelter_2_back.transform.position = -60 1.4 8.15
+entity.shelter_2_back.transform.rotation = 0 0 0
+entity.shelter_2_back.transform.scale = 1 1 1
+entity.shelter_2_back.box.material = wall_ceramic
+entity.shelter_2_back.box.size = 6 2.8 0.3
+entity.shelter_2_back.collider.shape = box
+entity.shelter_2_back.collider.size = 6 2.8 0.3
+
+entity.shelter_2_roof.transform.position = -60 2.9 11
+entity.shelter_2_roof.transform.rotation = 0 0 0
+entity.shelter_2_roof.transform.scale = 1 1 1
+entity.shelter_2_roof.box.material = metal
+entity.shelter_2_roof.box.size = 6 0.2 6
+entity.shelter_2_roof.collider.shape = box
+entity.shelter_2_roof.collider.size = 6 0.2 6
+
+entity.shelter_3_back.transform.position = -24 1.4 8.15
+entity.shelter_3_back.transform.rotation = 0 0 0
+entity.shelter_3_back.transform.scale = 1 1 1
+entity.shelter_3_back.box.material = wall_ceramic
+entity.shelter_3_back.box.size = 6 2.8 0.3
+entity.shelter_3_back.collider.shape = box
+entity.shelter_3_back.collider.size = 6 2.8 0.3
+
+entity.shelter_3_roof.transform.position = -24 2.9 11
+entity.shelter_3_roof.transform.rotation = 0 0 0
+entity.shelter_3_roof.transform.scale = 1 1 1
+entity.shelter_3_roof.box.material = metal
+entity.shelter_3_roof.box.size = 6 0.2 6
+entity.shelter_3_roof.collider.shape = box
+entity.shelter_3_roof.collider.size = 6 0.2 6
+
+entity.shelter_4_back.transform.position = 24 1.4 8.15
+entity.shelter_4_back.transform.rotation = 0 0 0
+entity.shelter_4_back.transform.scale = 1 1 1
+entity.shelter_4_back.box.material = wall_ceramic
+entity.shelter_4_back.box.size = 6 2.8 0.3
+entity.shelter_4_back.collider.shape = box
+entity.shelter_4_back.collider.size = 6 2.8 0.3
+
+entity.shelter_4_roof.transform.position = 24 2.9 11
+entity.shelter_4_roof.transform.rotation = 0 0 0
+entity.shelter_4_roof.transform.scale = 1 1 1
+entity.shelter_4_roof.box.material = metal
+entity.shelter_4_roof.box.size = 6 0.2 6
+entity.shelter_4_roof.collider.shape = box
+entity.shelter_4_roof.collider.size = 6 0.2 6
+
+entity.shelter_5_back.transform.position = 60 1.4 8.15
+entity.shelter_5_back.transform.rotation = 0 0 0
+entity.shelter_5_back.transform.scale = 1 1 1
+entity.shelter_5_back.box.material = wall_ceramic
+entity.shelter_5_back.box.size = 6 2.8 0.3
+entity.shelter_5_back.collider.shape = box
+entity.shelter_5_back.collider.size = 6 2.8 0.3
+
+entity.shelter_5_roof.transform.position = 60 2.9 11
+entity.shelter_5_roof.transform.rotation = 0 0 0
+entity.shelter_5_roof.transform.scale = 1 1 1
+entity.shelter_5_roof.box.material = metal
+entity.shelter_5_roof.box.size = 6 0.2 6
+entity.shelter_5_roof.collider.shape = box
+entity.shelter_5_roof.collider.size = 6 0.2 6
+
+entity.shelter_6_back.transform.position = 100 1.4 8.15
+entity.shelter_6_back.transform.rotation = 0 0 0
+entity.shelter_6_back.transform.scale = 1 1 1
+entity.shelter_6_back.box.material = wall_ceramic
+entity.shelter_6_back.box.size = 6 2.8 0.3
+entity.shelter_6_back.collider.shape = box
+entity.shelter_6_back.collider.size = 6 2.8 0.3
+
+entity.shelter_6_roof.transform.position = 100 2.9 11
+entity.shelter_6_roof.transform.rotation = 0 0 0
+entity.shelter_6_roof.transform.scale = 1 1 1
+entity.shelter_6_roof.box.material = metal
+entity.shelter_6_roof.box.size = 6 0.2 6
+entity.shelter_6_roof.collider.shape = box
+entity.shelter_6_roof.collider.size = 6 0.2 6
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -33.6054 -154.9831 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 0.95 0.85
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 3
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.view_along.transform.position = 20 2.2 17
+entity.view_along.transform.rotation = -4 -90 0
+entity.view_along.transform.scale = 1 1 1
+entity.view_along.camera.default = 0
+
+entity.view_yard.transform.position = 6 3.2 8
+entity.view_yard.transform.rotation = -6 22 0
+entity.view_yard.transform.scale = 1 1 1
+entity.view_yard.camera.default = 1
+
+entity.yard.transform.position = 0 5.75 16
+entity.yard.transform.rotation = 0 0 0
+entity.yard.transform.scale = 1 1 1
+entity.yard.region.far_only = 0
+entity.yard.region.size = 240 12.5 48
+entity.yard.region.view_distance = 300

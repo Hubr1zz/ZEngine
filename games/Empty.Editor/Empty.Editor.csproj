@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Editor extensions of the empty game, and the example for writing your own (docs/编辑器.md): a panel, a menu item, an
+    inspector, viewport marks and a file type. ZTestbed references it in Debug builds only.
+  -->
+  <PropertyGroup>
+    <RootNamespace>ZEngine.Games.Empty.Editor</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Editor\ZEngine.Editor.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Tools\ZEngine.Tools.csproj" />
+    <ProjectReference Include="..\Empty\Empty.csproj" />
+  </ItemGroup>
+  <!-- Like the editor itself: nothing in a Release build. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <Compile Remove="**\*.cs" />
+  </ItemGroup>
+</Project>

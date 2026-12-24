@@ -1,0 +1,9 @@
+# Rainy day (D24, docs/场景格式.md): a dim, diffuse sun and a grey sky behind a little more fog. What is not here is as in the .params.
+sun.intensity = 0.08
+sun.angle_deg = 10
+sky.intensity = 0.12
+sky.fog = 0.6
+sky.fog_bias = 0.5
+probe.sky_intensity = 0.4
+fog.density = 0.007
+bloom.intensity = 0.05

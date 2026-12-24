@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The prototype game on the engine: deterministic gameplay modules (placeholder point, autopilot, chasing). References
+    Core and Simulation only, like the simulation itself; same determinism rules (DeterministicAssembly, banned APIs).
+    ZEngine.Analyzers comes from Directory.Build.props.
+  -->
+  <PropertyGroup>
+    <RootNamespace>ZEngine.Games.Proto</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="..\..\src\ZEngine.Simulation\BannedSymbols.txt" />
+  </ItemGroup>
+</Project>

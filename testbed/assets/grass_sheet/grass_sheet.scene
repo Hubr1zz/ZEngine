@@ -1,0 +1,45 @@
+# Grass sheet (docs/草浪.md): port of the Unity scene GrassSheetSoft. 100 m of soft grass with travelling wind waves,
+# clouds and gold blades, a box and a sphere standing in it. The look is in grass_sheet.params (sheet.*).
+# sphere.glb: testbed/greybox/gen_grass_sheet.py.
+
+entity.box.transform.position = 2.2 1 -0.25
+entity.box.transform.rotation = 0 0 0
+entity.box.transform.scale = 1 1 1
+entity.box.box.material = sheet_obstacle
+entity.box.box.size = 2 2 2
+
+entity.ground.transform.position = 0 0 0
+entity.ground.transform.rotation = 0 0 0
+entity.ground.transform.scale = 1 1 1
+entity.ground.grass_sheet.ground_size = 300
+entity.ground.grass_sheet.size = 100
+
+entity.sphere.transform.position = -1.8 0.75 -4
+entity.sphere.transform.rotation = 0 0 0
+entity.sphere.transform.scale = 1.5 1.5 1.5
+entity.sphere.model.cameras = 0
+entity.sphere.model.lights = 0
+entity.sphere.model.source = testbed/assets/grass_sheet/sphere.glb
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -14 160 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 0.7084 0.4198
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 1.6
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 0
+entity.sun.light.vol_range = 0
+
+entity.view.transform.position = 0 3.2 6
+entity.view.transform.rotation = -24 0 0
+entity.view.transform.scale = 1 1 1
+entity.view.camera.default = 1

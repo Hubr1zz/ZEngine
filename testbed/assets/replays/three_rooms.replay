@@ -1,0 +1,11 @@
+# ZEngine replay. Format: docs/模拟状态与回放格式.md
+replay.format = 1
+replay.scene = testbed/assets/worlds/three_rooms/three_rooms.world
+replay.scene_hash = 0x9329FAEAD287F7E4
+replay.seed = 1
+replay.start = scene
+replay.tick_rate = 60
+replay.ticks = 1200
+
+input.000000.player.move_x = 32767
+input.000600.player.move_x = -32767

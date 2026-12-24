@@ -1,0 +1,13 @@
+# ZEngine replay. Format: docs/模拟状态与回放格式.md
+replay.format = 1
+replay.seed = 1
+replay.start = seed
+replay.tick_rate = 60
+replay.ticks = 180
+
+input.000000.player.move_x = 32767
+input.000040.player.jump = 1
+input.000041.player.jump = 0
+input.000090.player.move_x = 0
+input.000090.player.move_z = -32767
+input.000150.player.move_z = 0

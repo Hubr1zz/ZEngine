@@ -1,0 +1,5 @@
+wgpu-native v29.0.1.1
+git tag: v29.0.1.1
+asset: wgpu-windows-x86_64-msvc-release.zip
+sha256: 7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132
+source: https://github.com/gfx-rs/wgpu-native/releases/tag/v29.0.1.1

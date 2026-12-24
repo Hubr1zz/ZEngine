@@ -1,0 +1,166 @@
+// 受光 shared by the lighting pass (deferred) and forward objects (D32, D35), after common.wgsl and scene_common.wgsl:
+// what reaches a surface point from each light (direction, attenuation, shadow maps with PCF / PCSS) and, for forward
+// objects, the summed direct light and 受光量. Uses only the scene bind group (group 0). The cookie, the probes and the
+// ambient floor are in scene_common.wgsl; screen-space AO, capsules, the contact shadow and the cluster walk stay in
+// lighting.wgsl (they read the G-buffer side of the frame).
+
+// 16-point Poisson disk (unit radius).
+var<private> POISSON: array<vec2f, 16> = array<vec2f, 16>(
+    vec2f(-0.94201624, -0.39906216), vec2f(0.94558609, -0.76890725), vec2f(-0.09418410, -0.92938870), vec2f(0.34495938, 0.29387760),
+    vec2f(-0.91588581, 0.45771432), vec2f(-0.81544232, -0.87912464), vec2f(-0.38277543, 0.27676845), vec2f(0.97484398, 0.75648379),
+    vec2f(0.44323325, -0.97511554), vec2f(0.53742981, -0.47373420), vec2f(-0.26496911, -0.41893023), vec2f(0.79197514, 0.19090188),
+    vec2f(-0.24188840, 0.99706507), vec2f(-0.81409955, 0.91437590), vec2f(0.19984126, 0.78641367), vec2f(0.14383161, -0.14100790));
+
+// 16-tap Poisson PCF rotated per pixel by the per-frame IGN (TAA averages the rotations); each tap is a hardware 2x2
+// comparison. 蓝噪声纹理待 S4
+fn pcf(map: texture_depth_2d_array, layer: u32, uv: vec2f, depth: f32, radius_uv: f32, rotation: vec2f) -> f32 {
+    var sum = 0.0;
+    for (var i = 0u; i < 16u; i = i + 1u) {
+        let o = POISSON[i];
+        let r = vec2f(o.x * rotation.x - o.y * rotation.y, o.x * rotation.y + o.y * rotation.x);
+        sum = sum + textureSampleCompareLevel(map, shadow_sampler, uv + r * radius_uv, layer, depth);
+    }
+    return sum / 16.0;
+}
+
+// PCSS (main light): 16-tap blocker search within pcss_max_px texels (plain depth reads), penumbra width in meters
+// (receiver - mean blocker depth) × 2 tan(angle_eff / 2) (shadow.sun_tan: light.sun_angle_deg × k(shadow.edge_softness)), returned as a PCF radius in texels clamped to
+// [pcf_radius, pcss_max_px]; -1 = no blocker (fully lit).
+fn pcss_radius(c: u32, q: vec3f, rotation: vec2f) -> f32 {
+    let size = shadow.cascade_size;
+    let center = q.xy * size;
+    let last = vec2i(i32(size) - 1);
+    var sum = 0.0;
+    var count = 0.0;
+    for (var i = 0u; i < 16u; i = i + 1u) {
+        let o = POISSON[i];
+        let r = vec2f(o.x * rotation.x - o.y * rotation.y, o.x * rotation.y + o.y * rotation.x);
+        let texel = clamp(vec2i(floor(center + r * shadow.pcss_max_px)), vec2i(0), last);
+        let d = textureLoad(shadow_cascades, texel, c, 0);
+        if (d < q.z) {
+            sum = sum + d;
+            count = count + 1.0;
+        }
+    }
+    if (count == 0.0) {
+        return -1.0;
+    }
+    let penumbra = (q.z - sum / count) * shadow.cascade_depth_range[c] * shadow.sun_tan;
+    return clamp(penumbra / shadow.cascade_texel[c], shadow.pcf_radius, shadow.pcss_max_px);
+}
+
+fn sample_cascade(c: u32, p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
+    let offset_p = p + n * (shadow.offset_per_texel * shadow.cascade_texel[c]);
+    let q = project(shadow.cascade_view_proj[c], offset_p);
+    if (q.z < 0.0) {
+        return 1.0;
+    }
+    var radius = shadow.pcf_radius;
+    if (shadow.pcss != 0u) {
+        radius = pcss_radius(c, q, rotation);
+        if (radius < 0.0) {
+            return 1.0;
+        }
+    }
+    return pcf(shadow_cascades, c, q.xy, q.z, radius / shadow.cascade_size, rotation);
+}
+
+// Main light shadow factor; blends linearly into the next cascade over the last 10% of each cascade and fades to lit
+// over the last 10% of the last one.
+fn main_shadow(p: vec3f, n: vec3f, view_depth: f32, rotation: vec2f) -> f32 {
+    let c = cascade_index(view_depth);
+    if (c >= shadow.cascade_count) {
+        return 1.0;
+    }
+    var start = 0.0;
+    if (c > 0u) {
+        start = shadow.cascade_far[c - 1u];
+    }
+    let end = shadow.cascade_far[c];
+    let blend_start = end - 0.1 * (end - start);
+    var s = sample_cascade(c, p, n, rotation);
+    if (view_depth <= blend_start) {
+        return s;
+    }
+    let f = (view_depth - blend_start) / (end - blend_start);
+    var next = 1.0;
+    if (c + 1u < shadow.cascade_count) {
+        next = sample_cascade(c + 1u, p, n, rotation);
+    }
+    return mix(s, next, f);
+}
+
+fn local_shadow(light: Light, p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
+    let dist = length(p - light.position);
+    let offset_p = p + n * (shadow.offset_per_texel * light.shadow_texel_per_meter * dist);
+    var layer = light.shadow_layer;
+    if (light.kind == 1u) {
+        layer = layer + cube_face(offset_p - light.position);
+    }
+    let q = project(local_view_proj[layer], offset_p);
+    if (q.z < 0.0) {
+        return 1.0;
+    }
+    return pcf(shadow_local, layer, q.xy, q.z, shadow.pcf_radius / shadow.local_size, rotation);
+}
+
+// Direction from p toward a light and how much of it arrives: 1 for a directional light, else the range window over
+// d², times the cone of a spot.
+struct LightReach {
+    l: vec3f,
+    atten: f32,
+}
+
+fn light_reach(light: Light, p: vec3f) -> LightReach {
+    var l: vec3f;
+    var atten = 1.0;
+    if (light.kind == 0u) {
+        l = -light.direction;
+    } else {
+        let to_light = light.position - p;
+        let d2 = max(dot(to_light, to_light), 1e-4);
+        let dist = sqrt(d2);
+        l = to_light / dist;
+        atten = range_window(dist, light.range) / (d2 + light.size * light.size);
+        if (light.kind == 2u) {
+            atten = atten * smoothstep(light.outer_cos, light.inner_cos, dot(-l, light.direction));
+        }
+    }
+    return LightReach(l, atten);
+}
+
+// Shadow-map factor of a light at a surface point with normal n: the cascades (PCSS) for a directional light, its own
+// map for a local one; 1 for a light without a shadow map this frame. rotation = (cos, sin) of the per-pixel PCF angle.
+fn light_shadow(light: Light, p: vec3f, n: vec3f, view_depth: f32, rotation: vec2f) -> f32 {
+    if (light.shadowed == 0u) {
+        return 1.0;
+    }
+    if (light.kind == 0u) {
+        return main_shadow(p, n, view_depth, rotation);
+    }
+    return local_shadow(light, p, n, rotation);
+}
+
+// Forward objects: direct light on a surface point, the sum over all lights of color x intensity x exposure x
+// attenuation x cookie x N·L x shadow (every light of the frame: forward objects do not walk the cluster grid yet).
+fn surface_direct_light(p: vec3f, n: vec3f, rotation: vec2f) -> vec3f {
+    let view_depth = dot(p - frame.camera_pos, shadow.camera_forward);
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < frame.light_count; i = i + 1u) {
+        let light = lights[i];
+        let reach = light_reach(light, p);
+        let ndl = max(dot(n, reach.l), 0.0);
+        if (ndl <= 0.0 || reach.atten <= 0.0) {
+            continue;
+        }
+        let s = light_shadow(light, p, n, view_depth, rotation);
+        sum = sum + light.color * (light.intensity * frame.exposure * reach.atten * cookie(i, light, p)) * (ndl * s);
+    }
+    return sum;
+}
+
+// Forward objects: 受光量 of a surface point, the lighting pass's amount without its screen-space terms: luminance of
+// the direct light plus the probes' indirect light and the ambient floor.
+fn surface_light_amount(p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
+    return luminance(surface_direct_light(p, n, rotation)) + sample_probes(p, n, true).irradiance + luminance(frame.ambient);
+}

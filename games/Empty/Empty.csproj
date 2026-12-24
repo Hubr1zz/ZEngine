@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The smallest game on the engine: one move input, one module that walks placed creatures, no content. Shows what the editor builds without gameplay code. -->
+  <PropertyGroup>
+    <RootNamespace>ZEngine.Games.Empty</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+  </ItemGroup>
+</Project>

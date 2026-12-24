@@ -1,0 +1,40 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Nothing reads the commit id from the assemblies; with it in there every commit rebuilt all projects. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+  <!-- Libraries are AOT compatible (enables trim/AOT analyzers). The Roslyn analyzer (netstandard2.0) and test projects (*.Tests) are excluded. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'ZEngine.Analyzers' and !$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <!--
+    ZEngine.Analyzers runs on every ZEngine project, games/* included (not on test projects): ZE0001 (determinism, only in [assembly: DeterministicAssembly]) and the
+    D17 id rules ZE0010-ZE0015. ids/*.ids (rename records, reserved names) feed the reserved-name check.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'ZEngine.Analyzers' and !$(MSBuildProjectName.EndsWith('.Tests'))">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src\ZEngine.Analyzers\ZEngine.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)ids\*.ids" />
+  </ItemGroup>
+  <!-- BannedSymbols.txt: calls forbidden everywhere, tests and tools included (RS0030, an error). Deterministic projects add ZEngine.Simulation/BannedSymbols.txt. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'ZEngine.Analyzers'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+  <!--
+    docs/性能与资源设计.md, section 7: CPU-parallel work only through ZEngine.Core.WorkerPool (BannedSymbols.Engine.txt, RS0030);
+    no allocations in methods marked [PerformanceSensitive] (HAA rules, severities in .editorconfig). Test projects are exempt.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'ZEngine.Analyzers' and !$(MSBuildProjectName.EndsWith('.Tests'))">
+    <PackageReference Include="Microsoft.CodeAnalysis.PerformanceSensitiveAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Engine.txt" />
+  </ItemGroup>
+</Project>

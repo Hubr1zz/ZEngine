@@ -1,0 +1,130 @@
+# Dry room of the dressing test world (overgrown_rooms.world), a copy of the hall of three_rooms with hall.dressing.
+
+entity.hall.transform.position = 0 2.75 0
+entity.hall.transform.rotation = 0 0 0
+entity.hall.transform.scale = 1 1 1
+entity.hall.region.far_only = 0
+entity.hall.region.size = 16 6.5 16
+entity.hall.region.view_distance = 64
+
+entity.hall_ceiling.transform.position = 0 5.85 0
+entity.hall_ceiling.transform.rotation = 0 0 0
+entity.hall_ceiling.transform.scale = 1 1 1
+entity.hall_ceiling.box.material = metal
+entity.hall_ceiling.box.size = 16 0.3 16
+entity.hall_ceiling.collider.shape = box
+entity.hall_ceiling.collider.size = 16 0.3 16
+
+entity.hall_crate_1.transform.position = -5.2 0.6 -5
+entity.hall_crate_1.transform.rotation = 0 0 0
+entity.hall_crate_1.transform.scale = 1 1 1
+entity.hall_crate_1.box.material = root
+entity.hall_crate_1.box.size = 1.2 1.2 1.2
+entity.hall_crate_1.collider.shape = box
+entity.hall_crate_1.collider.size = 1.2 1.2 1.2
+
+entity.hall_crate_2.transform.position = -3.6 0.4 -5.4
+entity.hall_crate_2.transform.rotation = 0 0 0
+entity.hall_crate_2.transform.scale = 1 1 1
+entity.hall_crate_2.box.material = root
+entity.hall_crate_2.box.size = 0.8 0.8 0.8
+entity.hall_crate_2.collider.shape = box
+entity.hall_crate_2.collider.size = 0.8 0.8 0.8
+
+entity.hall_crate_3.transform.position = 5 0.7 5.4
+entity.hall_crate_3.transform.rotation = 0 0 0
+entity.hall_crate_3.transform.scale = 1 1 1
+entity.hall_crate_3.box.material = root
+entity.hall_crate_3.box.size = 1.4 1.4 1.4
+entity.hall_crate_3.collider.shape = box
+entity.hall_crate_3.collider.size = 1.4 1.4 1.4
+
+entity.hall_dressing.transform.position = 0 0 0
+entity.hall_dressing.transform.rotation = 0 0 0
+entity.hall_dressing.transform.scale = 1 1 1
+entity.hall_dressing.dressing.source = testbed/assets/worlds/overgrown_rooms/hall.dressing
+
+entity.hall_floor.transform.position = 0 -0.15 0
+entity.hall_floor.transform.rotation = 0 0 0
+entity.hall_floor.transform.scale = 1 1 1
+entity.hall_floor.box.material = floor
+entity.hall_floor.box.size = 16 0.3 16
+entity.hall_floor.collider.shape = box
+entity.hall_floor.collider.size = 16 0.3 16
+
+entity.hall_lamp.transform.position = 0 4.8 0
+entity.hall_lamp.transform.rotation = 0 0 0
+entity.hall_lamp.transform.scale = 1 1 1
+entity.hall_lamp.light.bounce_row = none
+entity.hall_lamp.light.color = 1 0.86 0.68
+entity.hall_lamp.light.follow_sky = 0
+entity.hall_lamp.light.inner_cone = 0
+entity.hall_lamp.light.intensity = 40
+entity.hall_lamp.light.outer_cone = 45
+entity.hall_lamp.light.range = 14
+entity.hall_lamp.light.scatter_distance = 0
+entity.hall_lamp.light.scatter_intensity = 0
+entity.hall_lamp.light.scatter_radius = 8
+entity.hall_lamp.light.tint = 0
+entity.hall_lamp.light.type = point
+entity.hall_lamp.light.vol_intensity = 1
+entity.hall_lamp.light.vol_range = 0
+
+entity.hall_lamp_body.transform.position = 0 5.275 0
+entity.hall_lamp_body.transform.rotation = 0 0 0
+entity.hall_lamp_body.transform.scale = 1 1 1
+entity.hall_lamp_body.box.material = lamp
+entity.hall_lamp_body.box.size = 1 0.15 0.3
+
+entity.hall_wall_east_lintel.transform.position = 7.85 4.35 0
+entity.hall_wall_east_lintel.transform.rotation = 0 0 0
+entity.hall_wall_east_lintel.transform.scale = 1 1 1
+entity.hall_wall_east_lintel.box.material = wall_ceramic
+entity.hall_wall_east_lintel.box.size = 0.3 2.7 3
+entity.hall_wall_east_lintel.collider.shape = box
+entity.hall_wall_east_lintel.collider.size = 0.3 2.7 3
+
+entity.hall_wall_east_north.transform.position = 7.85 2.85 -4.6
+entity.hall_wall_east_north.transform.rotation = 0 0 0
+entity.hall_wall_east_north.transform.scale = 1 1 1
+entity.hall_wall_east_north.box.material = wall_ceramic
+entity.hall_wall_east_north.box.size = 0.3 5.7 6.2
+entity.hall_wall_east_north.collider.shape = box
+entity.hall_wall_east_north.collider.size = 0.3 5.7 6.2
+
+entity.hall_wall_east_south.transform.position = 7.85 2.85 4.6
+entity.hall_wall_east_south.transform.rotation = 0 0 0
+entity.hall_wall_east_south.transform.scale = 1 1 1
+entity.hall_wall_east_south.box.material = wall_ceramic
+entity.hall_wall_east_south.box.size = 0.3 5.7 6.2
+entity.hall_wall_east_south.collider.shape = box
+entity.hall_wall_east_south.collider.size = 0.3 5.7 6.2
+
+entity.hall_wall_north.transform.position = 0 2.85 -7.85
+entity.hall_wall_north.transform.rotation = 0 0 0
+entity.hall_wall_north.transform.scale = 1 1 1
+entity.hall_wall_north.box.material = wall_ceramic
+entity.hall_wall_north.box.size = 16 5.7 0.3
+entity.hall_wall_north.collider.shape = box
+entity.hall_wall_north.collider.size = 16 5.7 0.3
+
+entity.hall_wall_south.transform.position = 0 2.85 7.85
+entity.hall_wall_south.transform.rotation = 0 0 0
+entity.hall_wall_south.transform.scale = 1 1 1
+entity.hall_wall_south.box.material = wall_ceramic
+entity.hall_wall_south.box.size = 16 5.7 0.3
+entity.hall_wall_south.collider.shape = box
+entity.hall_wall_south.collider.size = 16 5.7 0.3
+
+entity.hall_wall_west.transform.position = -7.85 2.85 0
+entity.hall_wall_west.transform.rotation = 0 0 0
+entity.hall_wall_west.transform.scale = 1 1 1
+entity.hall_wall_west.box.material = wall_ceramic
+entity.hall_wall_west.box.size = 0.3 5.7 15.4
+entity.hall_wall_west.collider.shape = box
+entity.hall_wall_west.collider.size = 0.3 5.7 15.4
+
+entity.view_hall.transform.position = -6.5 2.6 4.5
+entity.view_hall.transform.rotation = -8 -65 0
+entity.view_hall.transform.scale = 1 1 1
+entity.view_hall.camera.default = 1

@@ -1,0 +1,11 @@
+# ZEngine materials of the grass sheet scene. Format: see src/ZEngine.Render/Palette/MaterialsFile.cs header comment
+material.sheet_obstacle.a = 0
+material.sheet_obstacle.avg_color = D9D9D9
+material.sheet_obstacle.emissive = 0
+material.sheet_obstacle.emissive_color = D9D9D9
+material.sheet_obstacle.emissive_kind = lamp
+material.sheet_obstacle.row = none
+material.sheet_obstacle.row2 = none
+material.sheet_obstacle.row2_weight = 0
+material.sheet_obstacle.shading = lit
+material.sheet_obstacle.t = 1

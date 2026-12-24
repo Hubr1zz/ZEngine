@@ -1,0 +1,18 @@
+# Global weather time constants (docs/雨淋潮湿.md 第 3 节), one copy for the whole game: read by the simulation when a
+# play session or a seed replay starts, and copied into the world state (weather.rates.*), so a state replay keeps the
+# values it was recorded with. Seconds of game time; the defaults are demo values, tune freely.
+weather.rates.rain_follow_seconds = 4
+weather.rates.wet_seconds = 20
+weather.rates.dry_seconds = 90
+weather.rates.puddle_fill_seconds = 60
+weather.rates.puddle_dry_seconds = 300
+weather.rates.puddle_start_surface = 0.6
+
+# Day and night (docs/昼夜系统.md), read and copied into the world state the same way (day.rates.*). length_seconds = game time
+# of 24 hours (0 = the clock only moves when it is set); it gets light from dawn_start to dawn_end and dark from
+# dusk_start to dusk_end (hours).
+day.rates.length_seconds = 1440
+day.rates.dawn_start = 5
+day.rates.dawn_end = 7
+day.rates.dusk_start = 18
+day.rates.dusk_end = 20

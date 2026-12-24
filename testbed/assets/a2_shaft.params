@@ -1,0 +1,166 @@
+# a2_shaft.glb is exported with physical units (sun 4098 lux, lamp 353 cd, skylight 60004 cd); exposure scales them into display range.
+# Froxel fog (fog.* / froxel.*) tuned toward the r03 k2 concept: a thin uniform medium (fog.density 0.0016, no height
+# layer) keeps the dark air nearly clear, fog.inscatter_scale 14 makes the sunlit air through the louver (light.main_cookie
+# = 1, cookie.world_size 12 = 1.5 m stripes) a broad striped shaft, brightest at the louver and fading down; the
+# fog.ambient_scale 0.001 keeps the probe-ambient haze from veiling the middle; fog.phase_forward 0.75 / phase_mix 0.9 favour the view toward the sun so the louver beam reads while sideways-lit air through the roof stays dim. The lamp keeps a small glow
+# (light.amber_point.vol_range 1.2 m, vol_intensity 0.1: lamp shades are fogged since D35, a stronger glow whites out the amber shade); its orange pool on wall and floor is light dye (light.tint). present.tonemap 2 (shoulder 0.8) plus bloom (intensity 0.06, emissive_gain 2: the lamp and the skylights glow, the far silhouettes and louver slats stay readable) keep the sky openings light gray with
+# a soft glow instead of hard clipped edges.
+# Probe indirect light (D22): sky openings radiate probe.sky_radiance per unit of emissive color luminance (SkyPlane
+# DAD9D4, luminance ~0.69 -> ~620, raw units like the sun's 4098 lux; 890 keeps the bounce energy of the earlier
+# F1ECE6 x 736); 512 rays keep the 1 m grid from blotching at the ramp seams.
+# probe.intensity 2 is only a base; the light point sky_fill below the roof opening stands for the skylight (light.follow_sky:
+# dimmed by probe.sky_intensity of the .atmos files, its bounce light too) and gives walkways,
+# rails and walls a direction of light, so that their relief shows (visible but modest, palette.light_scale 0.1 keeps back-lit walls near the dark stop, r03 k2 value range). PCSS with a 1 deg sun softens contact
+# shadows; cookie.source_y 15.5 = louver mid height, so the louver stripes on the floor blur with distance.
+# TAA (taa.*) smooths geometry edges and converges the per-frame ramp-seam / PCF dither into gradients (headless renders
+# warm up taa.converge_frames frames); feedback 0.9, clip_gamma 1, light sharpen 0.2.
+# Style controls (continuous, hot reload; spec 13): shadow.edge_softness 0.6 / vol.edge_softness 0.7 scale the effective
+# sun angle by 4 s^2 (0.5 = the physical 1 deg) for the surface PCSS + louver penumbra and for the shaft's cookie and
+# shadow edges, so the beam reads soft. palette.stepping 0.25 over 3 levels gives the surfaces a hint of banded light
+# without hard seams; the sun shaft stays smooth (vol.sun_stepping 0), the lamp halo gets a slight step (0.2).
+camera.speed = 4
+camera.sensitivity = 0.003
+camera.fov_deg = 60
+light.exposure = 0.01
+light.ambient = 0.03 0.035 0.045
+clear.color = 0.02 0.02 0.03
+scene.palette_open = palettes/coal_ceramic.open.palette
+scene.palette_closed = palettes/coal_ceramic.closed.palette
+# Rain, night and rainy night (docs/昼夜系统.md); a dry day is what this file says. --play starts at day.hour, and the clock goes on.
+scene.atmosphere = atmos
+day.hour = 12
+day.flow = 1
+rain.state = 0 0 0 0
+palette.light_scale = 0.1
+palette.texture_luma_weight = 0.5
+palette.edge_strength = 0.6
+palette.stepping = 0.25
+palette.steps = 3
+shadow.cascades = 4
+shadow.size = 2048
+shadow.split_lambda = 0.7
+shadow.max_distance = 40
+shadow.bias_const = 2
+shadow.bias_slope = 2.0
+shadow.normal_offset = 0.02
+shadow.local_size = 1024
+shadow.local_max_layers = 24
+shadow.local_far = 20
+shadow.pcf_radius = 1.5
+shadow.terminator_width = 0.15
+shadow.pcss = 1
+shadow.pcss_max_px = 16
+shadow.edge_softness = 0.6
+cookie.louver_period_px = 32
+louver.openness = 0.6
+cookie.world_size = 12
+light.sun_angle_deg = 1
+cookie.source_y = 15.5
+light.main_cookie = 1
+probe.enabled = 1
+probe.spacing = 1
+probe.max_spacing = 4
+probe.max_count = 200000
+probe.rays = 512
+probe.bounces = 2
+probe.sky_radiance = 890
+probe.albedo_scale = 1
+probe.ao_radius = 1.5
+probe.intensity = 2
+probe.normal_bias = 0.3
+probe.ao_strength = 0.5
+ao.radius = 0.25
+ao.strength = 1
+ao.samples = 8
+ao.direct = 0
+ao.capsule.enabled = 1
+ao.capsule.strength = 1
+present.tonemap = 2
+present.shoulder = 0.8
+post.vignette = 0
+post.vignette_inner = 0.4
+post.vignette_outer = 1
+post.dither = 0
+# Cluster grid shared by lights and decals (docs/渲染收尾.md 第 4 节): 16 x 9 tiles x 24 depth slices between near and far
+# (m; the last slice also holds everything beyond far). enabled = 0 walks every light and decal on every pixel instead
+# (same picture, for comparison).
+cluster.enabled = 1
+cluster.near = 0.1
+cluster.far = 100
+fog.enabled = 1
+fog.density = 0.0016
+fog.height_density = 0
+fog.height_base = 0
+fog.height_falloff = 0.2
+fog.max = 0.85
+fog.albedo = 0.9
+fog.inscatter_scale = 14
+fog.ambient_scale = 0.001
+fog.palette_scale = 1
+fog.phase_forward = 0.75
+fog.phase_back = -0.2
+fog.phase_mix = 0.9
+froxel.tile_px = 8
+froxel.slices = 128
+froxel.near = 0.3
+froxel.far = 80
+froxel.temporal = 0.9
+froxel.converge_frames = 16
+froxel.cut_distance = 2
+vol.edge_softness = 0.7
+vol.sun_stepping = 0
+vol.sun_steps = 3
+vol.lamp_stepping = 0.2
+vol.lamp_steps = 3
+bloom.enabled = 1
+bloom.threshold = 0.8
+bloom.knee = 0.5
+bloom.intensity = 0.06
+bloom.mips = 6
+bloom.emissive_gain = 2
+taa.enabled = 1
+taa.feedback = 0.9
+taa.clip_gamma = 1
+taa.sharpen = 0.2
+taa.jitter_samples = 16
+taa.converge_frames = 16
+debug.view = none
+
+# Moisture field (预研规划 第 5 节"场景旧化与装扮的核心能力"): read by the material mask below and by foliage and decal
+# scattering (testbed/greybox/dress_a2_shaft.py). The sources are the moisture_source entities of a2_shaft.scene. Each
+# weighs g = exp(-(distance / radius)^2); wet sources (delta > 0) add delta * g to moisture.base, dry ones (delta < 0)
+# multiply by 1 + delta * g; the result is scaled by the height ramp moisture.height = y0 y1 factor0 factor1 and clamped
+# to 0..1.
+moisture.base = 0
+moisture.height = 0 20 0.7 1
+moisture.bounds = 0 0 -30 25 20 0
+moisture.resolution = 64 48 80
+
+# Layer 2 material mask (src/ZEngine.Render/Dressing/Weathering.cs): secondary rows written in the geometry pass from the
+# world normal, the moisture field above and world-space noise. weathering.moss = up0 up1 threshold breakup scale,
+# weathering.streak = threshold breakup width length, weathering.dust = threshold breakup scale,
+# weathering.grime = threshold breakup texture_ao_weight scale (crevices: glb _CAVITY vertex attribute, texture AO),
+# weathering.rows = moss streak dust grime rows, weathering.material.<material> = moss streak dust grime amounts
+# (unlisted materials get none).
+weathering.dust = 0.5 0.25 1.8
+weathering.grime = 0.5 0.1 1.2 0.6
+weathering.material.Cable = 0.3 0 0.2 0.3
+weathering.material.CeramicWhite = 1 0.55 0.5 0.5
+weathering.material.Floor = 0.35 0.2 0.9 1
+weathering.material.FloorEdge = 0.3 0.6 0.3 1
+weathering.material.Metal = 0.35 1 0.2 0.5
+weathering.material.Trough = 0.6 0.8 0.2 0.6
+weathering.material.WallDark = 0.9 0.45 0.4 0.8
+weathering.moss = 0.55 0.85 0.66 0.42 0.9
+weathering.rows = moss rust dust grime
+weathering.streak = 0.8 0.4 0.09 2.2
+
+# D23 wet surfaces: the materials' wetness (a2_shaft.materials: Floor, FloorEdge 0.35, Trough 0.8) lowers 受光位置 by
+# wetness x wet.darken and adds a main light sheen of wetness x wet.sheen x sun intensity x exposure.
+wet.darken = 0.35
+wet.sheen = 0.02
+
+# D23 particles: the emitters, wind volumes and colliders are entities of a2_shaft.scene; particle.types is only the
+# folder of the rain types (rain.drip_type, rain.fall_type).
+particle.enabled = 1
+particle.types = particles

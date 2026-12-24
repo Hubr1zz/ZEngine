@@ -1,0 +1,64 @@
+# ZEngine 游戏内界面的样式（docs/界面格式.md 第 4 节）。改了即热重载。
+# 颜色、间距、字号先取 src/ZEngine.Core/Theme/editor.theme（和编辑器共用），这里只写游戏界面多出来或不一样的。
+# 游戏可以在自己的 assets/ui/game.style 里只写要改的键，其余沿用这一份。
+# 写法：一行一个 key = value。颜色写 token 名或 rrggbb，后面可加 0..1 的不透明度；尺寸写数字（点）或 token 名。
+
+# 字体：系统里已安装的字体名，按顺序找；前面的缺字时用后面的。正式字体定了以后，
+# 在最前面写字体文件（相对仓库根的路径，如 games/Proto/assets/fonts/xxx.otf）即可。
+font.family.body = Microsoft YaHei UI, Microsoft YaHei, Noto Sans CJK SC, SimHei, Segoe UI
+font.family.strong = Microsoft YaHei UI Bold, Microsoft YaHei Bold, Noto Sans CJK SC Bold, SimHei, Segoe UI Bold
+
+# 字号：玩家离屏幕比编辑器远，同样三档各大一些
+font.small = 14
+font.body = 18
+font.title = 30
+
+space.xxl = 40
+radius.card = 10
+
+# 焦点：只有一个高亮，鼠标移到哪里、手柄走到哪里，高亮就在哪里
+focus.color = color.accent
+focus.width = 2
+motion.focus = 0.12
+
+button.height = 48
+button.padding = space.lg
+button.radius = radius.window
+button.background = color.surface.raised
+button.background_focus = color.accent
+button.text = color.text.primary
+button.text_focus = color.surface.sunken
+
+# 一行设置：左边名字，右边滑条、开关或下拉
+row.height = 48
+row.padding = space.lg
+row.radius = radius.window
+row.control_width = 300
+row.value_width = 64
+row.background_focus = color.surface.raised
+row.text = color.text.primary
+row.value = color.text.secondary
+
+slider.track = color.border
+slider.fill = color.accent
+slider.knob = color.text.primary
+slider.thickness = 6
+slider.knob_size = 18
+
+toggle.width = 48
+toggle.height = 26
+
+dropdown.background = color.surface.sunken
+dropdown.border = color.border
+dropdown.height = 36
+dropdown.list = color.surface.raised
+dropdown.list_focus = color.accent
+
+scrollbar.width = 4
+scrollbar.color = color.text.muted 0.6
+
+# 屏幕下方的提示条
+notice.background = color.surface.raised 0.96
+notice.text = color.text.primary
+notice.mark = color.warning
+notice.seconds = 6

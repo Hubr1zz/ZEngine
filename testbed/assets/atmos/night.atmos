@@ -1,0 +1,10 @@
+# Night (D24, docs/昼夜系统.md): the lamps light the rooms; a faint moon shines from where the sun was, and the openings to the sky
+# are a dark blue grey.
+sun.intensity = 0.05
+sky.row = moon
+sky.intensity = 0.09
+sky.fog = 0.2
+probe.sky_intensity = 0.06
+fog.density = 0.003
+fog.inscatter_scale = 7
+bloom.intensity = 0.05

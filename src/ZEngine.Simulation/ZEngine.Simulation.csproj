@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deterministic simulation. References Core only (never Render/Platform/WebGPU); Jolt (native) for terrain collision queries. ZEngine.Analyzers comes from Directory.Build.props. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="JoltPhysicsSharp" />
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+</Project>

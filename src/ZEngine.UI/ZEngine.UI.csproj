@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The game's UI (D12): retained control tree, .ui layout text, text drawing with SDL3_ttf and its own wgpu pass.
+    Ships in published games, so it knows neither ZEngine.Tools nor Dear ImGui.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.Render\ZEngine.Render.csproj" />
+    <PackageReference Include="ppy.SDL3_ttf-CS" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\*.wgsl" LogicalName="ZEngine.UI.Shaders.%(Filename)%(Extension)" />
+    <!-- Built-in screens and style, used where a game has no file of that name. -->
+    <EmbeddedResource Include="Screens\*.ui;Screens\*.style" LogicalName="ZEngine.UI.Screens.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

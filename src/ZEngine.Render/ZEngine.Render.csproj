@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Device, render targets, pass framework (deferred G-buffer), meshes, camera, glTF loading. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.WebGPU\ZEngine.WebGPU.csproj" />
+    <PackageReference Include="SharpGLTF.Core" />
+    <PackageReference Include="StbImageSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- WorldPresentation calls StreamedGeometry.MarkVisibleChanged after rebuilding the draw list. -->
+    <InternalsVisibleTo Include="ZEngine.Streaming" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Watch="false": WGSL edits hot reload through ShaderLibrary.SourceDirectory (layer 1); dotnet watch must not restart for them. -->
+    <EmbeddedResource Include="Shaders\*.wgsl" LogicalName="ZEngine.Render.Shaders.%(Filename)%(Extension)" Watch="false" />
+    <!-- Precomputed tables of SMAA (SmaaPass). -->
+    <EmbeddedResource Include="Textures\*.png" LogicalName="ZEngine.Render.Textures.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

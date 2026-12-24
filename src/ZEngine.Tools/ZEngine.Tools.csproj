@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Developer tool UI (D12): Dear ImGui through Hexa.NET.ImGui (core bindings only, no native backends), a C# wgpu
+    renderer and C# SDL3 input glue. Window mode in JIT builds only (ToolsHost.IsAvailable).
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.Platform\ZEngine.Platform.csproj" />
+    <ProjectReference Include="..\ZEngine.Render\ZEngine.Render.csproj" />
+    <PackageReference Include="Hexa.NET.ImGui" />
+    <!-- Move, rotate and scale handles of the level editor; development builds only (D12). -->
+    <PackageReference Include="Hexa.NET.ImGuizmo" Condition="'$(Configuration)' != 'Release'" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+    <InternalsVisibleTo Include="ZEngine.Editor" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\*.wgsl" LogicalName="ZEngine.Tools.Shaders.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

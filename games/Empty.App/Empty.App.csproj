@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The exe of the game Empty: the runtime (src/ZEngine.Runtime) and the game, nothing of the development tools. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>ZEngine.Games.Empty.App</RootNamespace>
+    <!-- SharpGLTF.Core's ILC warnings stay warnings, as in testbed/ZTestbed/ZTestbed.csproj; tools/publish-game.ps1 fails on any other. -->
+    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Runtime\ZEngine.Runtime.csproj" />
+    <ProjectReference Include="..\Empty\Empty.csproj" />
+  </ItemGroup>
+  <!-- A published game carries its content beside the exe, under the path it has in the repository (ContentPaths.FindRoot). -->
+  <ItemGroup>
+    <None Include="..\Empty\assets\**" Link="games\Empty\assets\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

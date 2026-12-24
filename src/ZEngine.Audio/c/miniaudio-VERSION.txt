@@ -1,0 +1,5 @@
+miniaudio 0.11.26
+commit: 877ea4a7c2601c7b0f2a44e83dfac42e6470fea6
+miniaudio.h sha256: 6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e
+LICENSE sha256: 457f1b500e0adf6bc059edddfa78a2f62012e7c3bb43476c20e0bd23b25ba0eb
+source: https://github.com/mackron/miniaudio/tree/0.11.26

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 3D audio (D28): backend interface, silent null backend, miniaudio backend, .sound files, events, reverb and echo zones. References Core only. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="c/**" />
+    <!-- zaudio.dll is built by tools/build-audio.ps1 (not committed) and copied next to every consumer, with miniaudio's license. -->
+    <None Include="native/win-x64/zaudio.dll" Link="zaudio.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" Condition="Exists('native/win-x64/zaudio.dll')" />
+    <None Update="c/miniaudio-LICENSE.txt" Link="licenses/miniaudio.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Unlike wgpu_native.dll this is a note, not an error: without it the program runs with the null backend. -->
+  <Target Name="ZEngineCheckAudioNative" BeforeTargets="Build" Condition="!Exists('$(MSBuildThisFileDirectory)native/win-x64/zaudio.dll')">
+    <Message Importance="high" Text="note: zaudio.dll missing, there will be no sound. Run: pwsh tools/build-audio.ps1" />
+  </Target>
+</Project>

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Test modules may be written by hand, some of them wrong on purpose. -->
+    <NoWarn>$(NoWarn);ZE0047</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Audio\ZEngine.Audio.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Editor\ZEngine.Editor.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Platform\ZEngine.Platform.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Render\ZEngine.Render.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Streaming\ZEngine.Streaming.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Tools\ZEngine.Tools.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.UI\ZEngine.UI.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Animation\ZEngine.Animation.csproj" />
+    <!-- As a library (its rules are tested) and as an analyzer, so that the [State] types of the test games get their WriteState and ReadState as in a real game. -->
+    <ProjectReference Include="..\..\src\ZEngine.Analyzers\ZEngine.Analyzers.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\tools\ZCompare\ZCompare.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

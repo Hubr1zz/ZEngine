@@ -1,0 +1,51 @@
+# S5 meadow (docs/S5GPU驱动.md 4): 192 m rolling field covered in GPU grass, a worn path through the middle, a bare
+# clearing to the north-west, one ball rolling on a circle that pushes the grass aside.
+# Maps: testbed/greybox/gen_meadow.py.
+
+entity.ball.transform.position = 1.5 0 5
+entity.ball.transform.rotation = 0 0 0
+entity.ball.transform.scale = 1 1 1
+entity.ball.mover.path_radius = 3
+entity.ball.mover.period = 7
+entity.ball.mover.phase = 0.6
+entity.ball.mover.radius = 0.45
+
+entity.ground.transform.position = 0 0 0
+entity.ground.transform.rotation = 0 0 0
+entity.ground.transform.scale = 1 1 1
+entity.ground.grass.bend = 0.25
+entity.ground.grass.density_map = testbed/assets/meadow/density.png
+entity.ground.grass.grid = 72
+entity.ground.grass.height_max = 0.7
+entity.ground.grass.height_min = 0.3
+entity.ground.grass.ring = 11
+entity.ground.grass.width = 0.09
+entity.ground.grass.wind = 1
+entity.ground.grass.wrap = 0.5
+entity.ground.heightfield.height_map = testbed/assets/meadow/height.png
+entity.ground.heightfield.height_max = 5
+entity.ground.heightfield.height_min = -1
+entity.ground.heightfield.size = 192
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -36.910793 34.286877 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 0.96 0.88
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 1600
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.view.transform.position = 0 3.4 14
+entity.view.transform.rotation = -8.130103 0 0
+entity.view.transform.scale = 1 1 1
+entity.view.camera.default = 1

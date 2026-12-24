@@ -1,0 +1,37 @@
+# Falling water drips (D23 first batch). Look target from the k1 concept: only the drips inside a light shaft read; the
+# brightness comes entirely from the shared light sampling (sun cascade shadow x louver cookie, shadowed lamps), so a
+# drip in the dark adds almost nothing. Format: docs/粒子系统.md.
+spawn = lifetime size velocity brightness
+spawn.lifetime.min = 3
+spawn.lifetime.max = 4
+spawn.size.min = 0.004
+spawn.size.max = 0.008
+spawn.velocity.base = 0 -0.5 0
+spawn.velocity.jitter = 0.05 0.3 0.05
+spawn.brightness.min = 0.5
+spawn.brightness.max = 1.5
+
+# Gravity against air drag: terminal speed ~8 m/s (9.81 / 1.2), reached after ~2 m of fall.
+update = gravity drag
+update.gravity.accel = 0 -9.81 0
+update.drag.rate = 1.2
+
+# Visible surfaces through the depth buffer; the scene colliders catch drips that fall where the camera cannot see.
+collide = depth colliders
+collide.depth.thickness = 0.6
+collide.depth.response = die
+collide.colliders.response = die
+
+# Streak of 1/30 s of motion (~25 cm at terminal speed); at least 1 px wide, dimmed to keep its energy. Mostly reactive
+# so TAA does not smear the fast streaks.
+render = streak light fade
+render.streak.stretch = 0.033
+render.streak.min_px = 1
+render.streak.soft_depth = 0.05
+render.streak.reactive = 0.85
+render.light.row = atmosphere
+render.light.brightness = 0.5
+render.light.phase_g = 0.55
+render.light.ambient = 0.1
+render.fade.in = 0.03
+render.fade.out = 0.02

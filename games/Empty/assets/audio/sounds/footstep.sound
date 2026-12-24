@@ -1,0 +1,14 @@
+# 生物落脚（占位声，代码生成）。事件 creature.foot_down。
+file = gen:thud 90 0.12
+bus = effects
+volume_min = 0.3
+volume_max = 0.45
+pitch_min = 0.85
+pitch_max = 1.15
+attenuation = inverse
+distance_min = 1.5
+distance_max = 40
+rolloff = 1
+doppler = 1
+loop = 0
+max_instances = 12

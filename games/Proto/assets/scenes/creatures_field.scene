@@ -1,0 +1,98 @@
+# S3 generalization and budget field: the lizard (creature 0, the player's), a hexapod and a snake walking beside it,
+# and a crowd cycling through the three bodies at random spots. The animation budget limits rig evaluations per tick; rigs
+# farther than full_distance from creature 0 draw at reduced detail, beyond visible_distance not at all.
+
+entity.animation.animation_budget.budget_us = 400
+entity.animation.animation_budget.full_distance = 3
+entity.animation.animation_budget.visible_distance = 9
+
+entity.crowd.crowd.count = 45
+entity.crowd.crowd.seed = 3
+entity.crowd.crowd.spread = 6
+entity.crowd.crowd.target = none
+
+entity.hexapod.transform.position = -4 0 3.6
+entity.hexapod.transform.rotation = 0 -90 0
+entity.hexapod.transform.scale = 1 1 1
+entity.hexapod.behavior.source = games/Proto/assets/behaviors/hexapod.params
+entity.hexapod.creature.order = 1
+entity.hexapod.creature.plan = games/Proto/assets/creatures/hexapod.params
+
+entity.hexapod_goal_1.transform.position = 0 0 2.8
+entity.hexapod_goal_1.transform.rotation = 0 0 0
+entity.hexapod_goal_1.transform.scale = 1 1 1
+entity.hexapod_goal_1.goal.creature = entity.hexapod
+entity.hexapod_goal_1.goal.order = 0
+
+entity.ledge.transform.position = 3 0.2 -2
+entity.ledge.transform.rotation = 0 0 0
+entity.ledge.transform.scale = 1 1 1
+entity.ledge.terrain_block.size = 2 1.6 3
+
+entity.lizard.transform.position = -4 0 3
+entity.lizard.transform.rotation = 0 -90 0
+entity.lizard.transform.scale = 1 1 1
+entity.lizard.behavior.source = games/Proto/assets/behaviors/lizard.params
+entity.lizard.creature.order = 0
+entity.lizard.creature.plan = games/Proto/assets/creatures/lizard.params
+
+entity.lizard_goal_1.transform.position = 0 0 2
+entity.lizard_goal_1.transform.rotation = 0 0 0
+entity.lizard_goal_1.transform.scale = 1 1 1
+entity.lizard_goal_1.goal.creature = entity.lizard
+entity.lizard_goal_1.goal.order = 0
+
+entity.lizard_goal_2.transform.position = 1.5 0 -2
+entity.lizard_goal_2.transform.rotation = 0 0 0
+entity.lizard_goal_2.transform.scale = 1 1 1
+entity.lizard_goal_2.goal.creature = entity.lizard
+entity.lizard_goal_2.goal.order = 1
+
+entity.lizard_goal_3.transform.position = 3 0 -2
+entity.lizard_goal_3.transform.rotation = 0 0 0
+entity.lizard_goal_3.transform.scale = 1 1 1
+entity.lizard_goal_3.goal.creature = entity.lizard
+entity.lizard_goal_3.goal.order = 2
+
+entity.snake.transform.position = -4.3 0 2.3
+entity.snake.transform.rotation = 0 -90 0
+entity.snake.transform.scale = 1 1 1
+entity.snake.behavior.source = games/Proto/assets/behaviors/snake.params
+entity.snake.creature.order = 2
+entity.snake.creature.plan = games/Proto/assets/creatures/snake.params
+
+entity.snake_goal_1.transform.position = 0 0 1.3
+entity.snake_goal_1.transform.rotation = 0 0 0
+entity.snake_goal_1.transform.scale = 1 1 1
+entity.snake_goal_1.goal.creature = entity.snake
+entity.snake_goal_1.goal.order = 0
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -63.434948 53.130104 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 1 1
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 3
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.terrain.terrain.amplitude = 0.3
+entity.terrain.terrain.cell = 0.25
+entity.terrain.terrain.frequency = 0.35
+entity.terrain.terrain.octaves = 3
+entity.terrain.terrain.seed = 7
+entity.terrain.terrain.size = 16
+
+entity.view.transform.position = -6 5 7
+entity.view.transform.rotation = -28.472136 -40.6013 0
+entity.view.transform.scale = 1 1 1
+entity.view.camera.default = 1

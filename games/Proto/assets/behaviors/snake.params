@@ -1,0 +1,16 @@
+# Behavior of the snake body (creatures/snake.params) in the prototype game: autopilot and tracking (S8).
+# behavior.body names the body by its creature.name. Copied into the state export under proto.behavior.<plan>.
+# Hot reload: edit and save while ZTestbed --scene creatures --play runs.
+behavior.body = snake
+
+# autopilot: a goal counts as reached within goal_radius of the head (also a chaser's arrival radius); random goals
+# stay goal_margin inside the terrain edge
+behavior.ai.goal_radius = 0.35
+behavior.ai.goal_margin = 1.5
+
+# tracking: sight, and the ghosts that stand for a target it lost sight of
+behavior.track.sight_range = 5
+behavior.track.eye_height = 0.08
+behavior.track.ghost_count = 8
+behavior.track.spread_ticks = 30
+behavior.track.clear_ticks = 300

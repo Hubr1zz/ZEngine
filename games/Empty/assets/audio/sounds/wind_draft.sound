@@ -1,0 +1,14 @@
+# 墙缝里的风，循环，带一点哨音，走近才听见，9 米处消失。响度约 -26 LUFS。
+file = wind_draft.flac
+bus = ambient
+volume_min = 0.35
+volume_max = 0.35
+pitch_min = 1
+pitch_max = 1
+attenuation = linear
+distance_min = 1
+distance_max = 9
+rolloff = 1
+doppler = 0
+loop = 1
+max_instances = 2

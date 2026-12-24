@@ -1,0 +1,145 @@
+# Last room of the streaming test world: 20 x 8 x 20 m behind the corridor.
+
+entity.store.transform.position = 42 3.75 0
+entity.store.transform.rotation = 0 0 0
+entity.store.transform.scale = 1 1 1
+entity.store.region.far_only = 0
+entity.store.region.size = 20 8.5 20
+entity.store.region.view_distance = 64
+
+entity.store_ceiling.transform.position = 42 7.85 0
+entity.store_ceiling.transform.rotation = 0 0 0
+entity.store_ceiling.transform.scale = 1 1 1
+entity.store_ceiling.box.material = metal
+entity.store_ceiling.box.size = 20 0.3 20
+entity.store_ceiling.collider.shape = box
+entity.store_ceiling.collider.size = 20 0.3 20
+
+entity.store_floor.transform.position = 42 -0.15 0
+entity.store_floor.transform.rotation = 0 0 0
+entity.store_floor.transform.scale = 1 1 1
+entity.store_floor.box.material = floor
+entity.store_floor.box.size = 20 0.3 20
+entity.store_floor.collider.shape = box
+entity.store_floor.collider.size = 20 0.3 20
+
+entity.store_lamp_1.transform.position = 37 6.5 -4
+entity.store_lamp_1.transform.rotation = 0 0 0
+entity.store_lamp_1.transform.scale = 1 1 1
+entity.store_lamp_1.light.bounce_row = none
+entity.store_lamp_1.light.color = 1 0.86 0.68
+entity.store_lamp_1.light.follow_sky = 0
+entity.store_lamp_1.light.inner_cone = 0
+entity.store_lamp_1.light.intensity = 50
+entity.store_lamp_1.light.outer_cone = 45
+entity.store_lamp_1.light.range = 16
+entity.store_lamp_1.light.scatter_distance = 0
+entity.store_lamp_1.light.scatter_intensity = 0
+entity.store_lamp_1.light.scatter_radius = 8
+entity.store_lamp_1.light.tint = 0
+entity.store_lamp_1.light.type = point
+entity.store_lamp_1.light.vol_intensity = 1
+entity.store_lamp_1.light.vol_range = 0
+
+entity.store_lamp_2.transform.position = 47 6.5 4
+entity.store_lamp_2.transform.rotation = 0 0 0
+entity.store_lamp_2.transform.scale = 1 1 1
+entity.store_lamp_2.light.bounce_row = none
+entity.store_lamp_2.light.color = 1 0.86 0.68
+entity.store_lamp_2.light.follow_sky = 0
+entity.store_lamp_2.light.inner_cone = 0
+entity.store_lamp_2.light.intensity = 50
+entity.store_lamp_2.light.outer_cone = 45
+entity.store_lamp_2.light.range = 16
+entity.store_lamp_2.light.scatter_distance = 0
+entity.store_lamp_2.light.scatter_intensity = 0
+entity.store_lamp_2.light.scatter_radius = 8
+entity.store_lamp_2.light.tint = 0
+entity.store_lamp_2.light.type = point
+entity.store_lamp_2.light.vol_intensity = 1
+entity.store_lamp_2.light.vol_range = 0
+
+entity.store_rack_1.transform.position = 40 1.5 -5
+entity.store_rack_1.transform.rotation = 0 0 0
+entity.store_rack_1.transform.scale = 1 1 1
+entity.store_rack_1.box.material = root
+entity.store_rack_1.box.size = 2 3 2
+entity.store_rack_1.collider.shape = box
+entity.store_rack_1.collider.size = 2 3 2
+
+entity.store_rack_2.transform.position = 40 1.2 5
+entity.store_rack_2.transform.rotation = 0 0 0
+entity.store_rack_2.transform.scale = 1 1 1
+entity.store_rack_2.box.material = root
+entity.store_rack_2.box.size = 2 2.4 2
+entity.store_rack_2.collider.shape = box
+entity.store_rack_2.collider.size = 2 2.4 2
+
+entity.store_rack_3.transform.position = 46 1.8 -6
+entity.store_rack_3.transform.rotation = 0 0 0
+entity.store_rack_3.transform.scale = 1 1 1
+entity.store_rack_3.box.material = root
+entity.store_rack_3.box.size = 2.4 3.6 2.4
+entity.store_rack_3.collider.shape = box
+entity.store_rack_3.collider.size = 2.4 3.6 2.4
+
+entity.store_rack_4.transform.position = 47 0.7 0
+entity.store_rack_4.transform.rotation = 0 0 0
+entity.store_rack_4.transform.scale = 1 1 1
+entity.store_rack_4.box.material = root
+entity.store_rack_4.box.size = 1.4 1.4 1.4
+entity.store_rack_4.collider.shape = box
+entity.store_rack_4.collider.size = 1.4 1.4 1.4
+
+entity.store_wall_east.transform.position = 51.85 3.85 0
+entity.store_wall_east.transform.rotation = 0 0 0
+entity.store_wall_east.transform.scale = 1 1 1
+entity.store_wall_east.box.material = wall_ceramic
+entity.store_wall_east.box.size = 0.3 7.7 19.4
+entity.store_wall_east.collider.shape = box
+entity.store_wall_east.collider.size = 0.3 7.7 19.4
+
+entity.store_wall_north.transform.position = 42 3.85 -9.85
+entity.store_wall_north.transform.rotation = 0 0 0
+entity.store_wall_north.transform.scale = 1 1 1
+entity.store_wall_north.box.material = wall_ceramic
+entity.store_wall_north.box.size = 20 7.7 0.3
+entity.store_wall_north.collider.shape = box
+entity.store_wall_north.collider.size = 20 7.7 0.3
+
+entity.store_wall_south.transform.position = 42 3.85 9.85
+entity.store_wall_south.transform.rotation = 0 0 0
+entity.store_wall_south.transform.scale = 1 1 1
+entity.store_wall_south.box.material = wall_ceramic
+entity.store_wall_south.box.size = 20 7.7 0.3
+entity.store_wall_south.collider.shape = box
+entity.store_wall_south.collider.size = 20 7.7 0.3
+
+entity.store_wall_west_lintel.transform.position = 32.15 5.35 0
+entity.store_wall_west_lintel.transform.rotation = 0 0 0
+entity.store_wall_west_lintel.transform.scale = 1 1 1
+entity.store_wall_west_lintel.box.material = wall_ceramic
+entity.store_wall_west_lintel.box.size = 0.3 4.7 3
+entity.store_wall_west_lintel.collider.shape = box
+entity.store_wall_west_lintel.collider.size = 0.3 4.7 3
+
+entity.store_wall_west_north.transform.position = 32.15 3.85 -5.6
+entity.store_wall_west_north.transform.rotation = 0 0 0
+entity.store_wall_west_north.transform.scale = 1 1 1
+entity.store_wall_west_north.box.material = wall_ceramic
+entity.store_wall_west_north.box.size = 0.3 7.7 8.2
+entity.store_wall_west_north.collider.shape = box
+entity.store_wall_west_north.collider.size = 0.3 7.7 8.2
+
+entity.store_wall_west_south.transform.position = 32.15 3.85 5.6
+entity.store_wall_west_south.transform.rotation = 0 0 0
+entity.store_wall_west_south.transform.scale = 1 1 1
+entity.store_wall_west_south.box.material = wall_ceramic
+entity.store_wall_west_south.box.size = 0.3 7.7 8.2
+entity.store_wall_west_south.collider.shape = box
+entity.store_wall_west_south.collider.size = 0.3 7.7 8.2
+
+entity.view_store.transform.position = 33.5 3.2 -7.5
+entity.view_store.transform.rotation = -10 -130 0
+entity.view_store.transform.scale = 1 1 1
+entity.view_store.camera.default = 0

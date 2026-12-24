@@ -1,0 +1,8 @@
+# 全局混音（docs/音频.md 第 4 节）：音量 0..1，以及每个声音事件放哪个声音（sounds/<名字>.sound）。改了即热重载。
+audio.volume.master = 0.8
+audio.volume.music = 1
+audio.volume.ambient = 1
+audio.volume.effects = 1
+audio.volume.interface = 1
+
+audio.event.creature.foot_down = footstep

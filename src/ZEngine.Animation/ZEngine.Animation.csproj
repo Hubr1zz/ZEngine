@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Procedural animation (P2): flat poses and composable pose-in/pose-out nodes. Reads simulation state, never writes it.
+       Deterministic like the simulation (fixed tick, no clocks), so metrics can be asserted in tests. No Render/Platform. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="..\ZEngine.Simulation\BannedSymbols.txt" />
+  </ItemGroup>
+</Project>

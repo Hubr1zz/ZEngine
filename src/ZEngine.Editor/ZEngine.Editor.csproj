@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Level editor (docs/编辑器.md): command stack and scene document, viewport, panels, play mode, extension API. Referenced in
+    Debug builds only (ZTestbed.csproj), so a published game does not contain it (D12).
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Audio\ZEngine.Audio.csproj" />
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.Platform\ZEngine.Platform.csproj" />
+    <ProjectReference Include="..\ZEngine.Render\ZEngine.Render.csproj" />
+    <ProjectReference Include="..\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <ProjectReference Include="..\ZEngine.Tools\ZEngine.Tools.csproj" />
+    <ProjectReference Include="..\ZEngine.UI\ZEngine.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\*.wgsl" LogicalName="ZEngine.Editor.Shaders.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Release only checks that the part without a window compiles; the rest needs what the render and tool modules have in Debug. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <Compile Remove="**\*.cs" />
+    <Compile Include="Commands\**\*.cs;Documents\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+  </ItemGroup>
+</Project>

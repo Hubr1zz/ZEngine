@@ -1,0 +1,42 @@
+# 暂停菜单。游戏在自己的 assets/ui/pause.ui 里写一份，就会用游戏那份代替。
+# 写法见 docs/界面格式.md；在编辑器"界面"面板里可以直接改。
+screen.focus = control.resume
+
+# 压暗后面的画面，让菜单成为唯一的重点
+control.pause.type = stack
+control.pause.background = color.surface.sunken 0.6
+control.pause.padding = space.xl
+
+control.menu.type = column
+control.menu.parent = control.pause
+control.menu.anchor = center
+control.menu.width = 360
+control.menu.padding = space.xxl
+control.menu.gap = space.sm
+control.menu.background = color.surface.window 0.94
+control.menu.border = color.border
+control.menu.radius = radius.card
+control.menu.shadow = space.xl
+
+control.title.type = text
+control.title.parent = control.menu
+control.title.text = 暂停
+control.title.font = font.title
+control.title.strong = true
+control.title.margin = 0 0 space.lg 0
+
+control.resume.type = button
+control.resume.parent = control.menu
+control.resume.text = 继续
+control.resume.action = resume
+
+control.settings.type = button
+control.settings.parent = control.menu
+control.settings.text = 设置
+control.settings.action = open
+control.settings.target = settings
+
+control.quit.type = button
+control.quit.parent = control.menu
+control.quit.text = 退出游戏
+control.quit.action = quit

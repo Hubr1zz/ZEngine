@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The empty game: the engine runs, saves and replays a world with no modules, and one with creatures in a streamed world. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>ZEngine.Games.Empty.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <!-- Only tests may put the game into a streamed world themselves; the game does not know the loader. -->
+    <ProjectReference Include="..\..\src\ZEngine.Audio\ZEngine.Audio.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Render\ZEngine.Render.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Streaming\ZEngine.Streaming.csproj" />
+    <ProjectReference Include="..\Empty\Empty.csproj" />
+  </ItemGroup>
+  <!-- The state contract every game's modules are checked against (docs/模拟状态与回放格式.md 第 2 节). -->
+  <ItemGroup>
+    <Compile Include="..\..\tests\ZEngine.Tests\StateContract.cs" Link="Linked\StateContract.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

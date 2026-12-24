@@ -1,0 +1,62 @@
+# ZEngine 编辑器主题（引擎内表现设计.md 第 23 条）。改了即热重载，全部面板一起变。
+# 写法同 .params：一行一个 key = value，# 开头是注释。
+# 颜色是 6 位十六进制 sRGB，不带 #。尺寸是点（100% 缩放下的像素），界面按显示器缩放自动放大。
+# 每个键都必须写出；缺键、多键或写错时沿用上一版并报错。
+# 正文类颜色与三层背景的对比度都不低于 4.5:1，有测试把关（UiThemeTests）。
+
+# 背景三层：凹陷（输入框、滑槽）、面板、凸起（标题栏、按钮、弹出层）
+color.surface.sunken = 141619
+color.surface.window = 1d1f23
+color.surface.raised = 2b2e34
+color.border = 3c4048
+
+# 文字三级
+color.text.primary = e4e6ea
+color.text.secondary = b6bbc3
+color.text.muted = 969ca6
+
+# 唯一的强调色：选中、焦点、主操作、链接、滑条填充
+color.accent = 74a5de
+
+# 语义色：成功、警告（含未保存）、错误、人调过（@tuned）、AI 改过人调值
+color.success = 82bd8e
+color.warning = dcb062
+color.error = ec8a80
+color.tuned = 62c3da
+color.ai = ee8fb4
+
+# 数据色：只用来区分数据，不表示状态
+color.axis.x = d98078
+color.axis.y = 86b674
+color.axis.z = 7a9fdb
+color.data.water = 68a6dd
+color.data.puddle = 4c72b8
+color.data.light = e0c27a
+color.data.reverb = 5fc4c0
+color.data.echo = b196e0
+
+# 间距：4 的倍数
+space.xs = 4
+space.sm = 8
+space.md = 12
+space.lg = 16
+space.xl = 24
+
+# 字号三档（字面大小，行高由字体决定）
+font.small = 12
+font.body = 14
+font.title = 17
+
+radius.control = 3
+radius.window = 6
+border.width = 1
+focus.width = 1.5
+
+# 不透明度：禁用的控件、浮在画面上的工具栏和提示
+opacity.disabled = 0.45
+opacity.overlay = 0.94
+
+# 动效（秒）：悬浮与按下的过渡、提示停留、提示淡出。写 0 关闭过渡
+motion.hover = 0.12
+motion.notice_hold = 1.5
+motion.notice_fade = 0.5

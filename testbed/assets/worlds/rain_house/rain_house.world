@@ -1,0 +1,12 @@
+# Rain test world (docs/雨淋潮湿.md 第 12 节): a yard longer than the rain map's near window, and a house of two regions, one
+# above the other. ZTestbed --scene testbed/assets/worlds/rain_house/rain_house.world --play
+
+region.yard.file = yard.scene
+region.lower.file = lower.scene
+region.upper.file = upper.scene
+
+stream.cell = 16
+stream.active_radius = 8
+stream.focus_speed = 10
+stream.keep_margin = 8
+stream.activation_ticks = 60

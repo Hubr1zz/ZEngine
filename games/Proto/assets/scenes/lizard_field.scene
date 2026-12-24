@@ -1,0 +1,63 @@
+# S3 test field: bumpy procedural ground with one block (wall / ledge) to try the ground-to-wall transition.
+# The terrain mesh is derived from the terrain component at load (not stored); its fields are copied into the state export.
+# The goals are the lizard's autopilot goals (on the first surface below them); random goals follow.
+
+entity.ledge.transform.position = 3 0.2 -2
+entity.ledge.transform.rotation = 0 0 0
+entity.ledge.transform.scale = 1 1 1
+entity.ledge.terrain_block.size = 2 1.6 3
+
+entity.lizard.transform.position = -4 0 3
+entity.lizard.transform.rotation = 0 -90 0
+entity.lizard.transform.scale = 1 1 1
+entity.lizard.behavior.source = games/Proto/assets/behaviors/lizard.params
+entity.lizard.creature.order = 0
+entity.lizard.creature.plan = games/Proto/assets/creatures/lizard.params
+
+entity.lizard_goal_1.transform.position = 0 0 2
+entity.lizard_goal_1.transform.rotation = 0 0 0
+entity.lizard_goal_1.transform.scale = 1 1 1
+entity.lizard_goal_1.goal.creature = entity.lizard
+entity.lizard_goal_1.goal.order = 0
+
+entity.lizard_goal_2.transform.position = 1.5 0 -2
+entity.lizard_goal_2.transform.rotation = 0 0 0
+entity.lizard_goal_2.transform.scale = 1 1 1
+entity.lizard_goal_2.goal.creature = entity.lizard
+entity.lizard_goal_2.goal.order = 1
+
+entity.lizard_goal_3.transform.position = 3 0 -2
+entity.lizard_goal_3.transform.rotation = 0 0 0
+entity.lizard_goal_3.transform.scale = 1 1 1
+entity.lizard_goal_3.goal.creature = entity.lizard
+entity.lizard_goal_3.goal.order = 2
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -63.434948 53.130104 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 1 1
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 3
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.terrain.terrain.amplitude = 0.3
+entity.terrain.terrain.cell = 0.25
+entity.terrain.terrain.frequency = 0.35
+entity.terrain.terrain.octaves = 3
+entity.terrain.terrain.seed = 7
+entity.terrain.terrain.size = 16
+
+entity.view.transform.position = -6 5 7
+entity.view.transform.rotation = -28.472136 -40.6013 0
+entity.view.transform.scale = 1 1 1
+entity.view.camera.default = 1

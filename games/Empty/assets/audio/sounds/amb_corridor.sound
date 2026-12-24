@@ -1,0 +1,14 @@
+# 走廊底噪，循环，很轻。12 米内（半条走廊）音量不变，18 米处消失，不漏进隔壁房间。响度约 -26 LUFS。
+file = amb_corridor.flac
+bus = ambient
+volume_min = 0.25
+volume_max = 0.25
+pitch_min = 1
+pitch_max = 1
+attenuation = linear
+distance_min = 12
+distance_max = 18
+rolloff = 1
+doppler = 0
+loop = 1
+max_instances = 2

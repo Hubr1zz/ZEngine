@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Loads a streamed world (.world): derives cells from the region files into the cache, reads them on background threads
+    and feeds both sides, the simulation (ICellSource) and the renderer (IStreamedScene).
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <ProjectReference Include="..\ZEngine.Render\ZEngine.Render.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+  </ItemGroup>
+</Project>

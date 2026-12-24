@@ -1,0 +1,188 @@
+# Damp corridor of the dressing test world (overgrown_rooms.world), a copy of the corridor of three_rooms with corridor.dressing.
+
+entity.corridor.transform.position = 20 1.75 0
+entity.corridor.transform.rotation = 0 0 0
+entity.corridor.transform.scale = 1 1 1
+entity.corridor.region.far_only = 0
+entity.corridor.region.size = 24 4.5 6
+entity.corridor.region.view_distance = 64
+entity.corridor.region_moisture.base = 0.7
+entity.corridor.region_moisture.height = 0 4 1 1
+
+entity.corridor_ceiling.transform.position = 20 3.85 0
+entity.corridor_ceiling.transform.rotation = 0 0 0
+entity.corridor_ceiling.transform.scale = 1 1 1
+entity.corridor_ceiling.box.material = metal
+entity.corridor_ceiling.box.size = 24 0.3 6
+entity.corridor_ceiling.collider.shape = box
+entity.corridor_ceiling.collider.size = 24 0.3 6
+
+entity.corridor_dressing.transform.position = 20 0 0
+entity.corridor_dressing.transform.rotation = 0 0 0
+entity.corridor_dressing.transform.scale = 1 1 1
+entity.corridor_dressing.dressing.source = testbed/assets/worlds/overgrown_rooms/corridor.dressing
+
+entity.corridor_floor.transform.position = 20 -0.15 0
+entity.corridor_floor.transform.rotation = 0 0 0
+entity.corridor_floor.transform.scale = 1 1 1
+entity.corridor_floor.box.material = floor
+entity.corridor_floor.box.size = 24 0.3 6
+entity.corridor_floor.collider.shape = box
+entity.corridor_floor.collider.size = 24 0.3 6
+
+entity.corridor_lamp_1.transform.position = 12 3.2 0
+entity.corridor_lamp_1.transform.rotation = 0 0 0
+entity.corridor_lamp_1.transform.scale = 1 1 1
+entity.corridor_lamp_1.light.bounce_row = none
+entity.corridor_lamp_1.light.color = 0.75 0.88 1
+entity.corridor_lamp_1.light.follow_sky = 0
+entity.corridor_lamp_1.light.inner_cone = 0
+entity.corridor_lamp_1.light.intensity = 10
+entity.corridor_lamp_1.light.outer_cone = 45
+entity.corridor_lamp_1.light.range = 8
+entity.corridor_lamp_1.light.scatter_distance = 0
+entity.corridor_lamp_1.light.scatter_intensity = 0
+entity.corridor_lamp_1.light.scatter_radius = 8
+entity.corridor_lamp_1.light.tint = 0
+entity.corridor_lamp_1.light.type = point
+entity.corridor_lamp_1.light.vol_intensity = 1
+entity.corridor_lamp_1.light.vol_range = 0
+
+entity.corridor_lamp_2.transform.position = 20 3.2 0
+entity.corridor_lamp_2.transform.rotation = 0 0 0
+entity.corridor_lamp_2.transform.scale = 1 1 1
+entity.corridor_lamp_2.light.bounce_row = none
+entity.corridor_lamp_2.light.color = 0.75 0.88 1
+entity.corridor_lamp_2.light.follow_sky = 0
+entity.corridor_lamp_2.light.inner_cone = 0
+entity.corridor_lamp_2.light.intensity = 10
+entity.corridor_lamp_2.light.outer_cone = 45
+entity.corridor_lamp_2.light.range = 8
+entity.corridor_lamp_2.light.scatter_distance = 0
+entity.corridor_lamp_2.light.scatter_intensity = 0
+entity.corridor_lamp_2.light.scatter_radius = 8
+entity.corridor_lamp_2.light.tint = 0
+entity.corridor_lamp_2.light.type = point
+entity.corridor_lamp_2.light.vol_intensity = 1
+entity.corridor_lamp_2.light.vol_range = 0
+
+entity.corridor_lamp_3.transform.position = 28 3.2 0
+entity.corridor_lamp_3.transform.rotation = 0 0 0
+entity.corridor_lamp_3.transform.scale = 1 1 1
+entity.corridor_lamp_3.light.bounce_row = none
+entity.corridor_lamp_3.light.color = 0.75 0.88 1
+entity.corridor_lamp_3.light.follow_sky = 0
+entity.corridor_lamp_3.light.inner_cone = 0
+entity.corridor_lamp_3.light.intensity = 10
+entity.corridor_lamp_3.light.outer_cone = 45
+entity.corridor_lamp_3.light.range = 8
+entity.corridor_lamp_3.light.scatter_distance = 0
+entity.corridor_lamp_3.light.scatter_intensity = 0
+entity.corridor_lamp_3.light.scatter_radius = 8
+entity.corridor_lamp_3.light.tint = 0
+entity.corridor_lamp_3.light.type = point
+entity.corridor_lamp_3.light.vol_intensity = 1
+entity.corridor_lamp_3.light.vol_range = 0
+
+entity.corridor_lamp_body_1.transform.position = 12 3.55 0
+entity.corridor_lamp_body_1.transform.rotation = 0 0 0
+entity.corridor_lamp_body_1.transform.scale = 1 1 1
+entity.corridor_lamp_body_1.box.material = lamp
+entity.corridor_lamp_body_1.box.size = 0.8 0.1 0.2
+
+entity.corridor_lamp_body_2.transform.position = 20 3.55 0
+entity.corridor_lamp_body_2.transform.rotation = 0 0 0
+entity.corridor_lamp_body_2.transform.scale = 1 1 1
+entity.corridor_lamp_body_2.box.material = lamp
+entity.corridor_lamp_body_2.box.size = 0.8 0.1 0.2
+
+entity.corridor_lamp_body_3.transform.position = 28 3.55 0
+entity.corridor_lamp_body_3.transform.rotation = 0 0 0
+entity.corridor_lamp_body_3.transform.scale = 1 1 1
+entity.corridor_lamp_body_3.box.material = lamp
+entity.corridor_lamp_body_3.box.size = 0.8 0.1 0.2
+
+entity.corridor_pipe_1.transform.position = 16 1.85 -2.55
+entity.corridor_pipe_1.transform.rotation = 0 0 0
+entity.corridor_pipe_1.transform.scale = 1 1 1
+entity.corridor_pipe_1.box.material = metal
+entity.corridor_pipe_1.box.size = 0.3 3.7 0.3
+entity.corridor_pipe_1.collider.shape = box
+entity.corridor_pipe_1.collider.size = 0.3 3.7 0.3
+
+entity.corridor_pipe_2.transform.position = 24 1.85 -2.55
+entity.corridor_pipe_2.transform.rotation = 0 0 0
+entity.corridor_pipe_2.transform.scale = 1 1 1
+entity.corridor_pipe_2.box.material = metal
+entity.corridor_pipe_2.box.size = 0.3 3.7 0.3
+entity.corridor_pipe_2.collider.shape = box
+entity.corridor_pipe_2.collider.size = 0.3 3.7 0.3
+
+entity.corridor_wall_east_lintel.transform.position = 31.85 3.35 0
+entity.corridor_wall_east_lintel.transform.rotation = 0 0 0
+entity.corridor_wall_east_lintel.transform.scale = 1 1 1
+entity.corridor_wall_east_lintel.box.material = wall_ceramic
+entity.corridor_wall_east_lintel.box.size = 0.3 0.7 3
+entity.corridor_wall_east_lintel.collider.shape = box
+entity.corridor_wall_east_lintel.collider.size = 0.3 0.7 3
+
+entity.corridor_wall_east_north.transform.position = 31.85 1.85 -2.1
+entity.corridor_wall_east_north.transform.rotation = 0 0 0
+entity.corridor_wall_east_north.transform.scale = 1 1 1
+entity.corridor_wall_east_north.box.material = wall_ceramic
+entity.corridor_wall_east_north.box.size = 0.3 3.7 1.2
+entity.corridor_wall_east_north.collider.shape = box
+entity.corridor_wall_east_north.collider.size = 0.3 3.7 1.2
+
+entity.corridor_wall_east_south.transform.position = 31.85 1.85 2.1
+entity.corridor_wall_east_south.transform.rotation = 0 0 0
+entity.corridor_wall_east_south.transform.scale = 1 1 1
+entity.corridor_wall_east_south.box.material = wall_ceramic
+entity.corridor_wall_east_south.box.size = 0.3 3.7 1.2
+entity.corridor_wall_east_south.collider.shape = box
+entity.corridor_wall_east_south.collider.size = 0.3 3.7 1.2
+
+entity.corridor_wall_north.transform.position = 20 1.85 -2.85
+entity.corridor_wall_north.transform.rotation = 0 0 0
+entity.corridor_wall_north.transform.scale = 1 1 1
+entity.corridor_wall_north.box.material = wall_ceramic
+entity.corridor_wall_north.box.size = 24 3.7 0.3
+entity.corridor_wall_north.collider.shape = box
+entity.corridor_wall_north.collider.size = 24 3.7 0.3
+
+entity.corridor_wall_south.transform.position = 20 1.85 2.85
+entity.corridor_wall_south.transform.rotation = 0 0 0
+entity.corridor_wall_south.transform.scale = 1 1 1
+entity.corridor_wall_south.box.material = wall_ceramic
+entity.corridor_wall_south.box.size = 24 3.7 0.3
+entity.corridor_wall_south.collider.shape = box
+entity.corridor_wall_south.collider.size = 24 3.7 0.3
+
+entity.corridor_wall_west_lintel.transform.position = 8.15 3.35 0
+entity.corridor_wall_west_lintel.transform.rotation = 0 0 0
+entity.corridor_wall_west_lintel.transform.scale = 1 1 1
+entity.corridor_wall_west_lintel.box.material = wall_ceramic
+entity.corridor_wall_west_lintel.box.size = 0.3 0.7 3
+entity.corridor_wall_west_lintel.collider.shape = box
+entity.corridor_wall_west_lintel.collider.size = 0.3 0.7 3
+
+entity.corridor_wall_west_north.transform.position = 8.15 1.85 -2.1
+entity.corridor_wall_west_north.transform.rotation = 0 0 0
+entity.corridor_wall_west_north.transform.scale = 1 1 1
+entity.corridor_wall_west_north.box.material = wall_ceramic
+entity.corridor_wall_west_north.box.size = 0.3 3.7 1.2
+entity.corridor_wall_west_north.collider.shape = box
+entity.corridor_wall_west_north.collider.size = 0.3 3.7 1.2
+
+entity.corridor_wall_west_south.transform.position = 8.15 1.85 2.1
+entity.corridor_wall_west_south.transform.rotation = 0 0 0
+entity.corridor_wall_west_south.transform.scale = 1 1 1
+entity.corridor_wall_west_south.box.material = wall_ceramic
+entity.corridor_wall_west_south.box.size = 0.3 3.7 1.2
+entity.corridor_wall_west_south.collider.shape = box
+entity.corridor_wall_west_south.collider.size = 0.3 3.7 1.2
+
+entity.view_corridor.transform.position = 9 2.2 0
+entity.view_corridor.transform.rotation = -4 -90 0
+entity.view_corridor.transform.scale = 1 1 1
+entity.view_corridor.camera.default = 0

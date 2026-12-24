@@ -1,0 +1,99 @@
+# Ground floor of the rain test house. Its ceiling is the floor of upper.scene and has a hole: only the roof of the other
+# region keeps the rain off the floor below it.
+
+entity.lower.transform.position = 0 1.25 -14
+entity.lower.transform.rotation = 0 0 0
+entity.lower.transform.scale = 1 1 1
+entity.lower.region.far_only = 0
+entity.lower.region.size = 16 3.5 12
+entity.lower.region.view_distance = 60
+entity.lower.region_moisture.base = 0.55
+entity.lower.region_moisture.height = 0 3 1.1 0.8
+
+entity.lower_back.transform.position = 0 1.5 -19.85
+entity.lower_back.transform.rotation = 0 0 0
+entity.lower_back.transform.scale = 1 1 1
+entity.lower_back.box.material = wall_ceramic
+entity.lower_back.box.size = 16 3 0.3
+entity.lower_back.collider.shape = box
+entity.lower_back.collider.size = 16 3 0.3
+
+entity.lower_crate.transform.position = -5 0.6 -16.4
+entity.lower_crate.transform.rotation = 0 0 0
+entity.lower_crate.transform.scale = 1 1 1
+entity.lower_crate.box.material = root
+entity.lower_crate.box.size = 1.2 1.2 1.2
+entity.lower_crate.collider.shape = box
+entity.lower_crate.collider.size = 1.2 1.2 1.2
+
+entity.lower_damp.transform.position = 7 0 -19
+entity.lower_damp.transform.rotation = 0 0 0
+entity.lower_damp.transform.scale = 1 1 1
+entity.lower_damp.moisture_source.delta = 0.6
+entity.lower_damp.moisture_source.end = 1 0 0
+entity.lower_damp.moisture_source.normal = 0 1 0
+entity.lower_damp.moisture_source.radius = 2.5
+entity.lower_damp.moisture_source.shape = point
+
+entity.lower_floor.transform.position = 0 -0.1 -14
+entity.lower_floor.transform.rotation = 0 0 0
+entity.lower_floor.transform.scale = 1 1 1
+entity.lower_floor.box.material = floor
+entity.lower_floor.box.size = 16 0.2 12
+entity.lower_floor.collider.shape = box
+entity.lower_floor.collider.size = 16 0.2 12
+
+entity.lower_front_left.transform.position = -5 1.5 -8.15
+entity.lower_front_left.transform.rotation = 0 0 0
+entity.lower_front_left.transform.scale = 1 1 1
+entity.lower_front_left.box.material = wall_ceramic
+entity.lower_front_left.box.size = 6 3 0.3
+entity.lower_front_left.collider.shape = box
+entity.lower_front_left.collider.size = 6 3 0.3
+
+entity.lower_front_right.transform.position = 5 1.5 -8.15
+entity.lower_front_right.transform.rotation = 0 0 0
+entity.lower_front_right.transform.scale = 1 1 1
+entity.lower_front_right.box.material = wall_ceramic
+entity.lower_front_right.box.size = 6 3 0.3
+entity.lower_front_right.collider.shape = box
+entity.lower_front_right.collider.size = 6 3 0.3
+
+entity.lower_lamp.transform.position = -3 2.6 -13
+entity.lower_lamp.transform.rotation = 0 0 0
+entity.lower_lamp.transform.scale = 1 1 1
+entity.lower_lamp.light.bounce_row = none
+entity.lower_lamp.light.color = 1 0.86 0.68
+entity.lower_lamp.light.follow_sky = 0
+entity.lower_lamp.light.inner_cone = 0
+entity.lower_lamp.light.intensity = 14
+entity.lower_lamp.light.outer_cone = 45
+entity.lower_lamp.light.range = 12
+entity.lower_lamp.light.scatter_distance = 0
+entity.lower_lamp.light.scatter_intensity = 0
+entity.lower_lamp.light.scatter_radius = 8
+entity.lower_lamp.light.tint = 0
+entity.lower_lamp.light.type = point
+entity.lower_lamp.light.vol_intensity = 1
+entity.lower_lamp.light.vol_range = 0
+
+entity.lower_left.transform.position = -7.85 1.5 -14
+entity.lower_left.transform.rotation = 0 0 0
+entity.lower_left.transform.scale = 1 1 1
+entity.lower_left.box.material = wall_ceramic
+entity.lower_left.box.size = 0.3 3 11.4
+entity.lower_left.collider.shape = box
+entity.lower_left.collider.size = 0.3 3 11.4
+
+entity.lower_right.transform.position = 7.85 1.5 -14
+entity.lower_right.transform.rotation = 0 0 0
+entity.lower_right.transform.scale = 1 1 1
+entity.lower_right.box.material = wall_ceramic
+entity.lower_right.box.size = 0.3 3 11.4
+entity.lower_right.collider.shape = box
+entity.lower_right.collider.size = 0.3 3 11.4
+
+entity.view_lower.transform.position = -1 1.7 -9.5
+entity.view_lower.transform.rotation = -8 -17 0
+entity.view_lower.transform.scale = 1 1 1
+entity.view_lower.camera.default = 0

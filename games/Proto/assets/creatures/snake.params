@@ -1,0 +1,136 @@
+# Third body plan (S3 generalization check): a limbless snake, same code as the lizard, params only.
+# Eight chunks in a line; push constraints between every second chunk keep it from folding; the leader weaves
+# (undulation) and every chunk follows the one ahead, so the body traces an S. No limbs: support is ground contact.
+creature.name = snake
+
+creature.body.chunk_count = 8
+creature.body.chunk.0.radius = 0.035
+creature.body.chunk.0.ride_height = 0.04
+creature.body.chunk.0.pull = 1
+creature.body.chunk.1.radius = 0.04
+creature.body.chunk.1.ride_height = 0.045
+creature.body.chunk.1.pull = 0.8
+creature.body.chunk.1.link = 0.09
+creature.body.chunk.2.radius = 0.042
+creature.body.chunk.2.ride_height = 0.047
+creature.body.chunk.2.pull = 0.8
+creature.body.chunk.2.link = 0.09
+creature.body.chunk.3.radius = 0.042
+creature.body.chunk.3.ride_height = 0.047
+creature.body.chunk.3.pull = 0.8
+creature.body.chunk.3.link = 0.09
+creature.body.chunk.4.radius = 0.04
+creature.body.chunk.4.ride_height = 0.045
+creature.body.chunk.4.pull = 0.8
+creature.body.chunk.4.link = 0.09
+creature.body.chunk.5.radius = 0.036
+creature.body.chunk.5.ride_height = 0.041
+creature.body.chunk.5.pull = 0.8
+creature.body.chunk.5.link = 0.09
+creature.body.chunk.6.radius = 0.031
+creature.body.chunk.6.ride_height = 0.036
+creature.body.chunk.6.pull = 0.8
+creature.body.chunk.6.link = 0.09
+creature.body.chunk.7.radius = 0.026
+creature.body.chunk.7.ride_height = 0.031
+creature.body.chunk.7.pull = 0.8
+creature.body.chunk.7.link = 0.09
+creature.body.constraint_count = 6
+creature.body.constraint.0.a = 0
+creature.body.constraint.0.b = 2
+creature.body.constraint.0.kind = push
+creature.body.constraint.0.length = 0.13
+creature.body.constraint.1.a = 1
+creature.body.constraint.1.b = 3
+creature.body.constraint.1.kind = push
+creature.body.constraint.1.length = 0.13
+creature.body.constraint.2.a = 2
+creature.body.constraint.2.b = 4
+creature.body.constraint.2.kind = push
+creature.body.constraint.2.length = 0.13
+creature.body.constraint.3.a = 3
+creature.body.constraint.3.b = 5
+creature.body.constraint.3.kind = push
+creature.body.constraint.3.length = 0.13
+creature.body.constraint.4.a = 4
+creature.body.constraint.4.b = 6
+creature.body.constraint.4.kind = push
+creature.body.constraint.4.length = 0.13
+creature.body.constraint.5.a = 5
+creature.body.constraint.5.b = 7
+creature.body.constraint.5.kind = push
+creature.body.constraint.5.length = 0.13
+creature.body.frame_back = 2
+creature.body.elasticity = 0.9
+creature.body.constraint_velocity = 0.3
+creature.body.ride_stiffness = 250
+creature.body.ride_damping = 24
+creature.body.drag = 1
+creature.body.gravity = 9.81
+creature.body.surface_follow = 6
+
+creature.move.speed = 0.55
+creature.move.acceleration = 8
+creature.move.min_grip = 1
+creature.move.regain_ticks = 6
+creature.move.undulation_amplitude = 0.7
+creature.move.undulation_wavelength = 0.5
+
+creature.gait.rule = free
+creature.gait.step_ahead = 0.1
+creature.gait.step_trigger = 0.1
+creature.gait.foot_speed = 1
+creature.gait.reach_limit = 1
+creature.gait.probe_height = 0.2
+creature.gait.probe_depth = 0.3
+
+creature.limb.pair_count = 0
+
+# navigation (S8, docs/S8攀爬导航.md): a ground animal: walls only when nothing else leads there, never ceilings.
+# surface.*.cost is cost per meter on that kind of surface, link.*.cost is meters of travel one such link is worth;
+# use is allowed, unwanted (only when no allowed route exists) or forbidden. Drops are forbidden until a body can let go.
+creature.nav.clearance = 0.25
+creature.nav.max_drop = 1.5
+creature.nav.lookahead = 0.6
+creature.nav.require_return = 1
+creature.nav.surface.ground.use = allowed
+creature.nav.surface.ground.cost = 1
+creature.nav.surface.wall.use = unwanted
+creature.nav.surface.wall.cost = 3
+creature.nav.surface.ceiling.use = forbidden
+creature.nav.surface.ceiling.cost = 10
+creature.nav.link.concave.use = allowed
+creature.nav.link.concave.cost = 0.3
+creature.nav.link.convex.use = allowed
+creature.nav.link.convex.cost = 0.5
+creature.nav.link.drop.use = forbidden
+creature.nav.link.drop.cost = 1
+
+creature.anim.head_length = 0.075
+creature.anim.head_width = 0.06
+creature.anim.spine_segments = 2
+creature.anim.head_frequency = 3
+creature.anim.head_damping = 0.9
+creature.anim.look_amount = 0.08
+creature.anim.look_rate = 0.3
+creature.anim.look_at = 0.5
+creature.anim.look_max_deg = 35
+creature.anim.look_turn_deg_s = 90
+creature.anim.chain_count = 1
+creature.anim.chain.0.parent = pelvis
+creature.anim.chain.0.at = 0
+creature.anim.chain.0.offset_left = 0
+creature.anim.chain.0.offset_up = 0
+creature.anim.chain.0.rest_forward = -1
+creature.anim.chain.0.rest_left = 0
+creature.anim.chain.0.rest_up = 0
+creature.anim.chain.0.segments = 4
+creature.anim.chain.0.length = 0.22
+creature.anim.chain.0.radius = 0.024
+creature.anim.chain.0.tip_radius = 0.006
+creature.anim.chain.0.stiffness = 0.3
+creature.anim.chain.0.damping = 0.8
+creature.anim.chain.0.gravity = 9.81
+creature.anim.chain.0.collide = 1
+creature.anim.cost_full_us = 12
+creature.anim.cost_reduced_us = 2

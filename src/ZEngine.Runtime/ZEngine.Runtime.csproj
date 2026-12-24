@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What every program that runs a game needs: where the content is, the scene loading order, the window loop, the play
+    session, and the sound, menu, streamed world and creature drawing around it. Knows IGame and engine types, never a
+    game by name. The shells on top of it are a game's own exe (games/<Game>.App), the development shell (testbed/ZTestbed)
+    and the editor. Never references ZEngine.Tools or ZEngine.Editor: a shell adds those through WindowShell.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\ZEngine.Audio\ZEngine.Audio.csproj" />
+    <ProjectReference Include="..\ZEngine.Platform\ZEngine.Platform.csproj" />
+    <ProjectReference Include="..\ZEngine.Render\ZEngine.Render.csproj" />
+    <ProjectReference Include="..\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <ProjectReference Include="..\ZEngine.Streaming\ZEngine.Streaming.csproj" />
+    <ProjectReference Include="..\ZEngine.UI\ZEngine.UI.csproj" />
+    <ProjectReference Include="..\ZEngine.Animation\ZEngine.Animation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Engine defaults a game may replace with a file of the same name in its asset folder; used where the source tree is not there. -->
+    <EmbeddedResource Include="Defaults\*.params" LogicalName="ZEngine.Runtime.Defaults.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

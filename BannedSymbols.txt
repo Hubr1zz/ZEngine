@@ -1,0 +1,6 @@
+M:System.IO.File.Move(System.String,System.String,System.Boolean);Can deadlock the exFAT driver and hang Windows, use ZEngine.Core.SafeFile.Move
+M:System.IO.File.Replace(System.String,System.String,System.String);Can deadlock the exFAT driver and hang Windows, use ZEngine.Core.SafeFile.Move
+M:System.IO.File.Replace(System.String,System.String,System.String,System.Boolean);Can deadlock the exFAT driver and hang Windows, use ZEngine.Core.SafeFile.Move
+M:System.IO.FileInfo.MoveTo(System.String,System.Boolean);Can deadlock the exFAT driver and hang Windows, use ZEngine.Core.SafeFile.Move
+M:System.IO.FileInfo.Replace(System.String,System.String);Can deadlock the exFAT driver and hang Windows, use ZEngine.Core.SafeFile.Move
+M:System.IO.FileInfo.Replace(System.String,System.String,System.Boolean);Can deadlock the exFAT driver and hang Windows, use ZEngine.Core.SafeFile.Move

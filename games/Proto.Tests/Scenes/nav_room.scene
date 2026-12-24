@@ -1,0 +1,43 @@
+# S8 room: flat floor, a 2 m wall and a ceiling slab (floating, resting on the wall top) that
+# reaches 3.5 m out over the floor. The target is on the underside of the slab, so the only way there is floor, wall,
+# ceiling. Bound to NavTests.
+
+entity.ceiling_spot.transform.position = 0 2 0.4
+entity.ceiling_spot.transform.rotation = 0 0 0
+entity.ceiling_spot.transform.scale = 1 1 1
+
+entity.lizard.transform.position = -2.6 0 0.4
+entity.lizard.transform.rotation = 0 -90 0
+entity.lizard.transform.scale = 1 1 1
+entity.lizard.behavior.source = games/Proto/assets/behaviors/lizard.params
+entity.lizard.chaser.target = entity.ceiling_spot
+entity.lizard.creature.order = 0
+entity.lizard.creature.plan = games/Proto/assets/creatures/lizard.params
+
+entity.terrain.navigation.budget_background = 100
+entity.terrain.navigation.budget_expansions = 2000
+entity.terrain.navigation.budget_urgent = 400
+entity.terrain.navigation.ceiling_max_up = -0.7
+entity.terrain.navigation.cell = 0.25
+entity.terrain.navigation.chunk = 16
+entity.terrain.navigation.flat_dot = 0.85
+entity.terrain.navigation.ground_min_up = 0.7
+entity.terrain.navigation.max_drop = 4
+entity.terrain.navigation.min_drop = 0.5
+entity.terrain.navigation.portal = 4
+entity.terrain.terrain.amplitude = 0
+entity.terrain.terrain.cell = 0.5
+entity.terrain.terrain.frequency = 0.35
+entity.terrain.terrain.octaves = 1
+entity.terrain.terrain.seed = 1
+entity.terrain.terrain.size = 12
+
+entity.wall.transform.position = 2 1 0
+entity.wall.transform.rotation = 0 0 0
+entity.wall.transform.scale = 1 1 1
+entity.wall.terrain_block.size = 0.5 2 6
+
+entity.wall_ceiling.transform.position = 0.25 2.25 0
+entity.wall_ceiling.transform.rotation = 0 0 0
+entity.wall_ceiling.transform.scale = 1 1 1
+entity.wall_ceiling.terrain_block.size = 4 0.5 6

@@ -1,0 +1,280 @@
+# Grass sheet scene (docs/草浪.md). Missing keys keep the engine defaults.
+camera.speed = 6
+camera.sensitivity = 0.003
+camera.fov_deg = 50
+light.exposure = 1
+light.ambient = 0.145 0.198 0.194
+ambient.row = sky
+clear.color = 0.4 0.6 0.4
+scene.palette_open = grass_sheet.palette
+scene.palette_closed = grass_sheet.palette
+light.main_cookie = 0
+# Weather and time of day (docs/草浪.md section 4): profiles in atmos/, shown by rain.state and day.hour. A dry noon is
+# what this file says. The clock stands still in play; the weather panel sets it.
+scene.atmosphere = atmos
+day.hour = 12
+day.flow = 0
+probe.enabled = 0
+# The engine's fog over grass and objects, a flat haze: lit by light.ambient only (the sun's vol_intensity is 0 in the
+# scene), hue from the palette row fog.
+fog.enabled = 1
+fog.density = 0.027
+fog.height_density = 0
+fog.max = 1
+fog.albedo = 1
+fog.inscatter_scale = 3.31
+froxel.near = 8
+froxel.far = 300
+ao.strength = 0
+ao.capsule.enabled = 0
+shadow.cascades = 4
+shadow.size = 2048
+shadow.split_lambda = 0.7
+shadow.max_distance = 50
+shadow.bias_const = 2
+shadow.bias_slope = 2
+shadow.normal_offset = 0.02
+shadow.pcf_radius = 3
+shadow.pcss = 0
+present.tonemap = 0
+post.vignette = 0
+post.dither = 0
+# Anti-aliasing: MSAA 4x inside the grass (sheet.msaa), SMAA over the finished picture; no TAA, which would need motion
+# vectors of every blade.
+taa.enabled = 0
+smaa.enabled = 1
+sheet.msaa = 4
+# Bloom as in Unity URP: threshold 1.3 and tint (1, 0.9, 0.65) are sRGB there; scatter 0.68 on its 0.05..0.95 range.
+bloom.enabled = 1
+bloom.threshold = 1.7812
+bloom.knee = 0.5
+bloom.intensity = 1.6
+bloom.mips = 6
+bloom.scatter = 0.662
+bloom.tint = 1.2448 0.9806 0.4727
+
+# ---- the grass sheet ----
+sheet.enabled = 1
+sheet.debug = none
+sheet.radius = 40
+sheet.resolution = 1024
+# Color ramps, dark to light: sRGB color, relative width.
+sheet.lit.0 = 0.0013794977 0.2924528 0.083175704 0.5
+sheet.lit.1 = 0.29803923 0.48235294 0.09411765 1
+sheet.lit.2 = 0.44313726 0.627451 0.20392157 1
+sheet.lit.3 = 0.5372549 0.72156864 0.30588236 0.5
+sheet.shadow.0 = 0.05490196 0.27450982 0.23529412 0.5
+sheet.shadow.1 = 0.09411765 0.4117647 0.29803923 1
+sheet.shadow.2 = 0.20784314 0.5254902 0.30588236 0.5
+sheet.hardness = 0.2
+# Take them from rows of the scene's palette instead: a row name (grass, grass_shadow, grass_sunlit) or none.
+sheet.lit_row = none
+sheet.shadow_row = none
+sheet.sunlit_row = none
+sheet.sunlit = 0.7920701 1 0.25943398
+sheet.gold = 5.400205 5.623391 1.4058478
+sheet.wind_direction = 1 -0.35
+sheet.cloud_speed = 0.6
+sheet.gust_count = 4
+sheet.gust_width = 13
+sheet.gust_lifetime = 8.69
+sheet.gust_spread_deg = 0
+sheet.gust_thickness = 6
+sheet.gust_thickness_variation = 0.7
+sheet.sky_horizon = 0.85 1.05 1.1
+sheet.sky_zenith = 0.1 0.19 0.42
+sheet.sky_ground = 0.35 0.45 0.4
+sheet.sky_falloff = 3.8
+sheet.sky_sun_deg = 2
+# How far the weather changes the grass (needs rain.enabled = 1): 0 = not at all, 1 = in full rain clouds close, wet
+# grass darkens and mirrors the sky, gold blades go out.
+sheet.rain = 0
+sheet.rain_cloud_coverage = 1
+sheet.rain_cloud_strength = 0.95
+sheet.rain_tone = 0.12
+sheet.rain_sheen = 0.25
+# height of the sheet (m)
+sheet.canopy_height = 0.593
+# the grass shrinks to nothing over this distance from the edge of the area (m)
+sheet.edge_fade = 7.59
+# how far shade moves toward the shadow ramp
+sheet.shadow_depth = 0.456
+# place on the color ramps before all variation
+sheet.base_tone = 0.58
+# frequency of the slow color variation (1/m)
+sheet.noise_scale = 0.222
+# its strength
+sheet.noise_strength = 0.285
+# tone lost where the sun is blocked
+sheet.shadow_tone = 0.255
+# outline of a blade: 1 = triangle, more = fuller
+sheet.blade_fullness = 1.4
+# tone difference between blades
+sheet.blade_tone_variation = 0.12
+# average tuft size (m)
+sheet.tuft_size = 0.2
+# its spread
+sheet.tuft_size_variation = 0.456
+# share of raised (lighter) tufts
+sheet.tuft_coverage = 0.604
+# share of blades removed from every tuft
+sheet.tuft_cull = 0
+# tone difference between tufts
+sheet.tuft_tone_variation = 0.12
+# extra tone of raised tufts
+sheet.tuft_raised_tone = 0.1
+# size of the areas of long and short grass (m)
+sheet.detail_patch_size = 5
+# how much shorter the short areas are
+sheet.detail_size_variation = 0.4
+# share of blades missing in the short areas
+sheet.detail_patch_cull = 0
+# chance of groups of tall thin blades
+sheet.detail_tall_chance = 0.25
+# their height factor
+sheet.detail_tall_height = 1.6
+# slope toward the sun where the sunlit color starts
+sheet.highlight_threshold = -0.05
+# width of that transition
+sheet.highlight_softness = 0.7
+# how strongly the waves tilt the light
+sheet.highlight_normal_strength = 2.5
+# chance of a group of gold blades
+sheet.gold_tuft_chance = 0.619
+# gold blades per group
+sheet.gold_per_tuft = 10
+# their height factor
+sheet.gold_height = 1.345
+# 0 = gold blades shine along their whole length, higher (to 6) = only toward the tip
+sheet.gold_tip_focus = 1
+# 0 = they shine all the time, 1 = only in flashes as the wind bends them
+sheet.gold_sparkle = 1
+# flashes per radian of bend
+sheet.gold_sparkle_rate = 0.36
+# 0 = flashes ignore where sun and camera are, 1 = only blades that mirror the sun to the camera flash
+sheet.gold_reflect = 0.6
+# distance from which they fade (m), 0 = never
+sheet.gold_fade_distance = 20
+# tone gained toward the tip
+sheet.tip_tone = 0.12
+# sunlight through the grass
+sheet.transmission = 0.8
+# how fast thickness swallows it (1/m)
+sheet.transmission_density = 4
+# how much less light passes inside lit areas than at their edges
+sheet.lit_core = 0.6
+# height of the mounds (m), 0 = flat
+sheet.terrain_height = 1.2
+# their size (m)
+sheet.terrain_size = 9
+# 0 = round mounds, 1 = winding ridges
+sheet.terrain_ridge = 0.6
+# picks another piece of terrain (m)
+sheet.terrain_offset_x = 90
+# picks another piece of terrain (m)
+sheet.terrain_offset_z = 53
+# how strongly the mounds tilt the light
+sheet.terrain_contrast = 1.43
+# shade on slopes facing away from the sun
+sheet.back_shade = 0.6
+# shadow of mounds and waves on the grass
+sheet.relief_shadow = 0.85
+# its length factor
+sheet.relief_shadow_length = 1
+# tone difference of the flat color patches
+sheet.patch_strength = 0.239
+# their size (m)
+sheet.patch_size = 2.77
+# its spread
+sheet.patch_size_variation = 0.648
+# raggedness of their borders
+sheet.patch_roughness = 0.606
+# cloud shadow
+sheet.cloud_strength = 0.9
+# share of the area in cloud shadow
+sheet.cloud_coverage = 0.35
+# size of the shadows (m)
+sheet.cloud_size = 3.5
+# half width of their edge (m)
+sheet.cloud_softness = 0.7
+# raggedness of the edge
+sheet.cloud_roughness = 0.45
+# band along the edge where light passes through (m)
+sheet.cloud_edge_width = 1.5
+# speed the gusts travel at (m/s)
+sheet.wind_speed = 3.37
+# size of the light breeze's waves (m)
+sheet.breeze_scale = 4
+# share of the height they take
+sheet.breeze_height = 0.25
+# strength of the wind's fluctuation, 0 = breeze only
+sheet.gustiness = 1
+# average wind load
+sheet.gust_mean = 0.25
+# seconds between gusts
+sheet.gust_period = 7
+# seconds the grass takes to stand up again
+sheet.gust_release = 0.4
+# width of a front (m)
+sheet.gust_front = 14
+# swings per second after a gust, 0 = none
+sheet.rebound_frequency = 1.4
+# how fast the swinging dies down
+sheet.rebound_damping = 0.25
+# curvature of the pressed arcs
+sheet.gust_bow = 0.947
+# share of the height an arc presses down
+sheet.gust_press_depth = 0.9
+# how fast the grass rises behind the front
+sheet.gust_falloff = 3
+# width of the front edge (m)
+sheet.gust_edge_width = 0.3
+# raggedness of the front (m)
+sheet.gust_wobble = 0.4
+# share of thin spots
+sheet.sparse_coverage = 0.27
+# their size (m)
+sheet.sparse_size = 1.96
+# blades are drawn up to this distance (m)
+sheet.blade_radius = 30
+# full density up to this distance (m), thinner beyond
+sheet.blade_full_radius = 7
+# distance between blades at full density (m)
+sheet.blade_spacing = 0.035
+# length / height of the sheet
+sheet.blade_length = 1.25
+# spread of the length
+sheet.blade_length_variation = 0.35
+# half width at the root (m)
+sheet.blade_half_width = 0.007
+# bend without wind (rad)
+sheet.blade_rest_bend = 0.45
+# bend in full wind (rad)
+sheet.blade_wind_bend = 1.3
+# how much the blades of a tuft bend the same way
+sheet.blade_tuft_cohesion = 0.7
+# fast trembling (rad)
+sheet.blade_flutter = 0.08
+# height of the surface under the blades / height of the sheet
+sheet.floor_height = 0.25
+# darkening with depth below the tips (1/m)
+sheet.occlusion = 3.5
+# brightness left at the roots
+sheet.root_darken = 0.55
+# glow looking into the sun
+sheet.backlight = 0.5
+# shine along the blades
+sheet.gloss = 0.35
+# sharpness of the shine
+sheet.gloss_power = 40
+# how far tips reach out of the shadow of slopes and objects, as if the blade were longer (its shape stays):
+# 0 = as long as it is, 2 = up to three times
+sheet.sun_reach = 1
+# share of the blade, from the tip, that sun_reach acts on
+sheet.sun_reach_range = 1
+# distance where blades start to break into dots (m)
+sheet.dot_start = 16.1
+# distance where all chosen ones are dotted (m)
+sheet.dot_full = 28.4
+# share of dotted blades
+sheet.dot_amount = 0

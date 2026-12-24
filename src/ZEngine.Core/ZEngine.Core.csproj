@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- No native dependencies: math helpers, parameter files with hot reload, PNG writer, D17 id attribute and id tools (Ids/), design tokens (Theme/). -->
+  <ItemGroup>
+    <!-- SceneEditLock: only the editor's command stack opens scene files for changes. -->
+    <InternalsVisibleTo Include="ZEngine.Editor" />
+    <InternalsVisibleTo Include="ZEngine.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Theme\*.theme" LogicalName="ZEngine.Core.Theme.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

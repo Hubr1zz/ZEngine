@@ -1,0 +1,35 @@
+# 原型游戏的输入映射：哪个键、鼠标键、手柄键触发哪个动作。保存后立即生效（试玩中热重载）。
+# 写法和全部键名见 docs/输入映射格式.md。手柄按位置命名：south = Xbox 的 A / PS 的 ✕，east = B / ○。
+
+# 移动（相对相机；y 向上为远离相机）
+key.up.player.move = up
+key.down.player.move = down
+key.left.player.move = left
+key.right.player.move = right
+pad.player.move = left_stick dpad
+pad.deadzone.player.move = 0.15
+
+# 跳
+key.player.jump = space
+pad.player.jump = south
+
+# 菜单动作：不进模拟和回放。ui.menu 随时有效，其余只在菜单打开时有效。
+# 摇杆推过 deadzone 才算按下一次方向。
+key.ui.up = up
+key.ui.down = down
+key.ui.left = left
+key.ui.right = right
+key.ui.confirm = enter space
+key.ui.back = escape
+key.ui.menu = escape
+pad.ui.up = dpad_up left_stick_up
+pad.ui.down = dpad_down left_stick_down
+pad.ui.left = dpad_left left_stick_left
+pad.ui.right = dpad_right left_stick_right
+pad.ui.confirm = south
+pad.ui.back = east
+pad.ui.menu = start
+pad.deadzone.ui.up = 0.5
+pad.deadzone.ui.down = 0.5
+pad.deadzone.ui.left = 0.5
+pad.deadzone.ui.right = 0.5

@@ -1,0 +1,14 @@
+# 试听：环绕用的短音。
+file = gen:ping 700 0.25
+bus = effects
+volume_min = 0.9
+volume_max = 0.9
+pitch_min = 1
+pitch_max = 1
+attenuation = inverse
+distance_min = 4
+distance_max = 60
+rolloff = 1
+doppler = 1
+loop = 1
+max_instances = 1

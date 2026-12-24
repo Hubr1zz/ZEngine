@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>ZTestbed</RootNamespace>
+    <!--
+      Native AOT: SharpGLTF.Core 1.0.7 (SharpGLTF.IO.UnknownNode, used for unknown extensions/extras) calls
+      JsonValue.Create<T>/JsonArray.Add<T>, which carry RequiresUnreferencedCode; it only instantiates them with
+      primitive T, which is AOT safe. ILC warnings therefore stay warnings; tools/publish-aot.ps1 fails on any ILC
+      warning that does not come from SharpGLTF. Roslyn trim/AOT analyzers in all ZEngine libraries remain errors.
+    -->
+    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
+  </PropertyGroup>
+  <!--
+    Hot reload layer 2 (tools/watch.ps1): PublishAot turns startup hooks off, and dotnet watch needs one to apply code
+    edits. Debug only; the Native AOT publish (Release) keeps them off.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <StartupHookSupport>true</StartupHookSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZEngine.Core\ZEngine.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Audio\ZEngine.Audio.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Platform\ZEngine.Platform.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Render\ZEngine.Render.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Runtime\ZEngine.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Simulation\ZEngine.Simulation.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Streaming\ZEngine.Streaming.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Tools\ZEngine.Tools.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.UI\ZEngine.UI.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Animation\ZEngine.Animation.csproj" />
+    <!-- The level editor (option "edit") is for development; a published game does not contain it. -->
+    <ProjectReference Include="..\..\src\ZEngine.Editor\ZEngine.Editor.csproj" Condition="'$(Configuration)' == 'Debug'" />
+    <!-- Games: named only by GameCatalog (Program.cs); everything else uses IGame and engine types. -->
+    <ProjectReference Include="..\..\games\Proto\Proto.csproj" />
+    <ProjectReference Include="..\..\games\Empty\Empty.csproj" />
+    <ProjectReference Include="..\..\games\Empty.Editor\Empty.Editor.csproj" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+</Project>

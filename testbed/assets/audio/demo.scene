@@ -1,0 +1,71 @@
+# The spaces of the listening tour (ZTestbed audio-demo, tools/listen-audio.ps1), far apart from each other. Format: docs/音频.md section 4.
+
+entity.big_hall.transform.position = 0 7 0
+entity.big_hall.transform.rotation = 0 0 0
+entity.big_hall.transform.scale = 1 1 1
+entity.big_hall.echo_zone.auto = 1
+entity.big_hall.echo_zone.decay = 0.4
+entity.big_hall.echo_zone.delay = 0.3
+entity.big_hall.echo_zone.fade = 4
+entity.big_hall.echo_zone.mix = 0.3
+entity.big_hall.echo_zone.priority = 0
+entity.big_hall.echo_zone.size = 60 14 40
+
+entity.canyon.transform.position = 6000 20 0
+entity.canyon.transform.rotation = 0 0 0
+entity.canyon.transform.scale = 1 1 1
+entity.canyon.echo_zone.auto = 0
+entity.canyon.echo_zone.decay = 0.5
+entity.canyon.echo_zone.delay = 0.5
+entity.canyon.echo_zone.fade = 10
+entity.canyon.echo_zone.mix = 0.5
+entity.canyon.echo_zone.priority = 0
+entity.canyon.echo_zone.size = 80 60 200
+
+entity.cave.transform.position = 4000 5 0
+entity.cave.transform.rotation = 0 0 0
+entity.cave.transform.scale = 1 1 1
+entity.cave.reverb_zone.damping = 0.3
+entity.cave.reverb_zone.decay = 1.5
+entity.cave.reverb_zone.fade = 18
+entity.cave.reverb_zone.pre_delay = 0.02
+entity.cave.reverb_zone.preset = cave
+entity.cave.reverb_zone.priority = 0
+entity.cave.reverb_zone.size = 30 12 50
+entity.cave.reverb_zone.wet = 0.3
+
+entity.hall.transform.position = 3000 5 0
+entity.hall.transform.rotation = 0 0 0
+entity.hall.transform.scale = 1 1 1
+entity.hall.reverb_zone.damping = 0.3
+entity.hall.reverb_zone.decay = 1.5
+entity.hall.reverb_zone.fade = 4
+entity.hall.reverb_zone.pre_delay = 0.02
+entity.hall.reverb_zone.preset = hall
+entity.hall.reverb_zone.priority = 0
+entity.hall.reverb_zone.size = 30 12 20
+entity.hall.reverb_zone.wet = 0.3
+
+entity.pipe.transform.position = 5000 2 0
+entity.pipe.transform.rotation = 0 0 0
+entity.pipe.transform.scale = 1 1 1
+entity.pipe.reverb_zone.damping = 0.3
+entity.pipe.reverb_zone.decay = 1.5
+entity.pipe.reverb_zone.fade = 2
+entity.pipe.reverb_zone.pre_delay = 0.02
+entity.pipe.reverb_zone.preset = pipe
+entity.pipe.reverb_zone.priority = 0
+entity.pipe.reverb_zone.size = 4 4 60
+entity.pipe.reverb_zone.wet = 0.3
+
+entity.room.transform.position = 2000 2 0
+entity.room.transform.rotation = 0 0 0
+entity.room.transform.scale = 1 1 1
+entity.room.reverb_zone.damping = 0.3
+entity.room.reverb_zone.decay = 1.5
+entity.room.reverb_zone.fade = 2
+entity.room.reverb_zone.pre_delay = 0.02
+entity.room.reverb_zone.preset = room
+entity.room.reverb_zone.priority = 0
+entity.room.reverb_zone.size = 6 4 6
+entity.room.reverb_zone.wet = 0.3

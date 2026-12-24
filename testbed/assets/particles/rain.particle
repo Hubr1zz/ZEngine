@@ -1,0 +1,33 @@
+# Falling rain (docs/雨淋潮湿.md 第 8 节): long thin streaks, nearly straight down at terminal speed. Like the drips, the
+# brightness comes from the shared light sampling, so rain shows mainly against light. Spawned by the rain.fall_type
+# emitter that RainScene adds above the scene, throttled by the rain intensity. Keep spawn.velocity.base in line with
+# rain.tilt (horizontal drift per metre of fall) when the rain is slanted. Format: docs/粒子系统.md.
+spawn = lifetime size velocity brightness
+spawn.lifetime.min = 1.2
+spawn.lifetime.max = 1.4
+spawn.size.min = 0.003
+spawn.size.max = 0.005
+spawn.velocity.base = 0 -9 0
+spawn.velocity.jitter = 0.05 0.5 0.05
+spawn.brightness.min = 0.4
+spawn.brightness.max = 1.0
+
+update = gravity drag
+update.gravity.accel = 0 -9.81 0
+update.drag.rate = 1.1
+
+collide = depth
+collide.depth.thickness = 0.6
+collide.depth.response = die
+
+render = streak light fade
+render.streak.stretch = 0.04
+render.streak.min_px = 1
+render.streak.soft_depth = 0.05
+render.streak.reactive = 0.9
+render.light.row = atmosphere
+render.light.brightness = 0.35
+render.light.phase_g = 0.4
+render.light.ambient = 0.25
+render.fade.in = 0.05
+render.fade.out = 0.05

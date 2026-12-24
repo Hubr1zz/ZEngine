@@ -1,0 +1,14 @@
+# 走廊：灯的嗡鸣。
+file = lamp_buzz.flac
+bus = ambient
+volume_min = 0.15
+volume_max = 0.15
+pitch_min = 1
+pitch_max = 1
+attenuation = linear
+distance_min = 0.5
+distance_max = 5
+rolloff = 1
+doppler = 0
+loop = 1
+max_instances = 2

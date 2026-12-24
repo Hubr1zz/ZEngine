@@ -1,0 +1,23 @@
+# Simulation state and replay text must stay LF so byte-exact round trips hold after checkout (docs/模拟状态与回放格式.md).
+*.replay text eol=lf
+*.state text eol=lf
+*.palette text eol=lf
+*.materials text eol=lf
+docs/generated/*.md text eol=lf
+# D17 id registries (rename records, reserved names), docs/模拟状态与回放格式.md
+*.ids text eol=lf
+# D23 particle type texts and their custom WGSL modules: the generated shader must not change with the checkout.
+*.particle text eol=lf
+testbed/assets/particles/*.wgsl text eol=lf
+tests/ZEngine.Tests/Snapshots/*.wgsl text eol=lf
+# Scenes and prefabs are written by tools byte by byte (docs/场景格式.md).
+*.scene text eol=lf
+*.world text eol=lf
+*.prefab text eol=lf
+# Editor theme (design tokens), embedded into ZEngine.Core and hot reloaded.
+*.theme text eol=lf
+# In-game screens and their style (docs/界面格式.md), edited line by line by the editor.
+*.ui text eol=lf
+*.style text eol=lf
+# D28 sounds
+*.sound text eol=lf

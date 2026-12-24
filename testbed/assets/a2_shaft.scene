@@ -1,0 +1,166 @@
+# a2_shaft: the louver shaft room (docs/场景格式.md). The model brings meshes, materials and cameras; its lights are the
+# entities below (first written by `ZTestbed scenes import`). Render parameters: a2_shaft.params, materials:
+# a2_shaft.materials. Engine coordinates (Y up): room x 0..25, y 0..20, z -30..0; louver beam from (25, 15.5, -13.5) toward
+# (6, 2, -18); trough x 8..17, z -20..-10, floor y -1.2.
+
+entity.amber_point.transform.position = 6.5 11.9 -29.35
+entity.amber_point.transform.rotation = 0 0 0
+entity.amber_point.transform.scale = 1 1 1
+entity.amber_point.light.bounce_row = none
+entity.amber_point.light.color = 0.82278574 0.38642943 0.09758735
+entity.amber_point.light.follow_sky = 0
+entity.amber_point.light.inner_cone = 0
+entity.amber_point.light.intensity = 353.28418
+entity.amber_point.light.outer_cone = 45
+entity.amber_point.light.range = 0
+entity.amber_point.light.scatter_distance = 0
+entity.amber_point.light.scatter_intensity = 0
+entity.amber_point.light.scatter_radius = 8
+entity.amber_point.light.tint = 0.17
+entity.amber_point.light.type = point
+entity.amber_point.light.vol_intensity = 0.1
+entity.amber_point.light.vol_range = 1.2
+
+# Moisture sources (formula: moisture.* in a2_shaft.params). Cold side (west wall) wettest, louver wall driest, lamp heat
+# and the louver sun beam dry their surroundings.
+entity.moisture_beam.transform.position = 25 15.5 -13.5
+entity.moisture_beam.transform.rotation = 0 0 0
+entity.moisture_beam.transform.scale = 1 1 1
+entity.moisture_beam.moisture_source.delta = -0.55
+entity.moisture_beam.moisture_source.end = -19 -13.5 -4.5
+entity.moisture_beam.moisture_source.normal = 0 1 0
+entity.moisture_beam.moisture_source.radius = 2
+entity.moisture_beam.moisture_source.shape = segment
+
+entity.moisture_lamp.transform.position = 6.6 12 -29.85
+entity.moisture_lamp.transform.rotation = 0 0 0
+entity.moisture_lamp.transform.scale = 1 1 1
+entity.moisture_lamp.moisture_source.delta = -0.4
+entity.moisture_lamp.moisture_source.end = 1 0 0
+entity.moisture_lamp.moisture_source.normal = 0 1 0
+entity.moisture_lamp.moisture_source.radius = 2
+entity.moisture_lamp.moisture_source.shape = point
+
+entity.moisture_wall_east.transform.position = 25 0 0
+entity.moisture_wall_east.transform.rotation = 0 0 0
+entity.moisture_wall_east.transform.scale = 1 1 1
+entity.moisture_wall_east.moisture_source.delta = 0.4
+entity.moisture_wall_east.moisture_source.end = 1 0 0
+entity.moisture_wall_east.moisture_source.normal = -1 0 0
+entity.moisture_wall_east.moisture_source.radius = 7
+entity.moisture_wall_east.moisture_source.shape = plane
+
+entity.moisture_wall_north.transform.position = 0 0 -30
+entity.moisture_wall_north.transform.rotation = 0 0 0
+entity.moisture_wall_north.transform.scale = 1 1 1
+entity.moisture_wall_north.moisture_source.delta = 0.65
+entity.moisture_wall_north.moisture_source.end = 1 0 0
+entity.moisture_wall_north.moisture_source.normal = 0 0 1
+entity.moisture_wall_north.moisture_source.radius = 7
+entity.moisture_wall_north.moisture_source.shape = plane
+
+entity.moisture_wall_south.transform.position = 0 0 0
+entity.moisture_wall_south.transform.rotation = 0 0 0
+entity.moisture_wall_south.transform.scale = 1 1 1
+entity.moisture_wall_south.moisture_source.delta = 0.7
+entity.moisture_wall_south.moisture_source.end = 1 0 0
+entity.moisture_wall_south.moisture_source.normal = 0 0 -1
+entity.moisture_wall_south.moisture_source.radius = 7
+entity.moisture_wall_south.moisture_source.shape = plane
+
+entity.moisture_wall_west.transform.position = 0 0 0
+entity.moisture_wall_west.transform.rotation = 0 0 0
+entity.moisture_wall_west.transform.scale = 1 1 1
+entity.moisture_wall_west.moisture_source.delta = 0.8
+entity.moisture_wall_west.moisture_source.end = 1 0 0
+entity.moisture_wall_west.moisture_source.normal = 1 0 0
+entity.moisture_wall_west.moisture_source.radius = 7
+entity.moisture_wall_west.moisture_source.shape = plane
+
+entity.shaft.transform.position = 0 0 0
+entity.shaft.transform.rotation = 0 0 0
+entity.shaft.transform.scale = 1 1 1
+entity.shaft.dressing.source = testbed/assets/a2_shaft.dressing
+entity.shaft.model.cameras = 1
+entity.shaft.model.lights = 0
+entity.shaft.model.source = testbed/assets/a2_shaft.glb
+
+entity.shaft_draft.transform.position = 14 9 -15
+entity.shaft_draft.transform.rotation = 0 0 0
+entity.shaft_draft.transform.scale = 1 1 1
+entity.shaft_draft.wind_volume.falloff = 2
+entity.shaft_draft.wind_volume.radius = 2
+entity.shaft_draft.wind_volume.shape = box
+entity.shaft_draft.wind_volume.size = 22 18 16
+entity.shaft_draft.wind_volume.turbulence = 0.05
+entity.shaft_draft.wind_volume.velocity = -0.05 0.03 0
+
+# D23 particles (docs/粒子系统.md). Drips fall from under the roof across the sun shaft into the trough: only the
+# stretch inside the louver beam lights up.
+entity.shaft_drips.transform.position = 13 19.3 -16
+entity.shaft_drips.transform.rotation = 0 0 0
+entity.shaft_drips.transform.scale = 1 1 1
+entity.shaft_drips.emitter.brightness = 0.4
+entity.shaft_drips.emitter.end = 1 0 0
+entity.shaft_drips.emitter.radius = 0.5
+entity.shaft_drips.emitter.rate = 250
+entity.shaft_drips.emitter.shape = box
+entity.shaft_drips.emitter.size = 12 0.6 10
+entity.shaft_drips.emitter.type = testbed/assets/particles/drip.particle
+
+# Dust fills the shaft volume.
+entity.shaft_dust.transform.position = 14 9 -15
+entity.shaft_dust.transform.rotation = 0 0 0
+entity.shaft_dust.transform.scale = 1 1 1
+entity.shaft_dust.emitter.brightness = 1
+entity.shaft_dust.emitter.end = 1 0 0
+entity.shaft_dust.emitter.radius = 0.5
+entity.shaft_dust.emitter.rate = 400
+entity.shaft_dust.emitter.shape = box
+entity.shaft_dust.emitter.size = 20 16 14
+entity.shaft_dust.emitter.type = testbed/assets/particles/dust.particle
+
+# Skylight through the roof opening, one point below it (no glow in the air): gives walkways, rails and walls a direction of light.
+entity.sky_fill.transform.position = 9.5 17.5 -12.5
+entity.sky_fill.transform.rotation = 0 0 0
+entity.sky_fill.transform.scale = 1 1 1
+entity.sky_fill.light.bounce_row = none
+entity.sky_fill.light.color = 0.93 0.97 1
+entity.sky_fill.light.follow_sky = 1
+entity.sky_fill.light.inner_cone = 0
+entity.sky_fill.light.intensity = 60003.96
+entity.sky_fill.light.outer_cone = 45
+entity.sky_fill.light.range = 0
+entity.sky_fill.light.scatter_distance = 0
+entity.sky_fill.light.scatter_intensity = 0
+entity.sky_fill.light.scatter_radius = 8
+entity.sky_fill.light.tint = 0
+entity.sky_fill.light.type = point
+entity.sky_fill.light.vol_intensity = 0
+entity.sky_fill.light.vol_range = 0
+
+entity.sun.transform.position = 25 15.5 -13.5
+entity.sun.transform.rotation = -34.659943 76.67548 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 1 1
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 4098
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.trough_floor.transform.position = 0 -1.2 0
+entity.trough_floor.transform.rotation = 0 0 0
+entity.trough_floor.transform.scale = 1 1 1
+entity.trough_floor.particle_collider.normal = 0 1 0
+entity.trough_floor.particle_collider.radius = 0.5
+entity.trough_floor.particle_collider.shape = plane
+entity.trough_floor.particle_collider.size = 1 1 1

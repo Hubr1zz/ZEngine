@@ -1,0 +1,7 @@
+# Budgets checked by tools/audit.ps1 (docs/性能与资源设计.md, section 7.2).
+
+# Share of one core the minimized window loop may use: process CPU time / wall time over a few seconds minimized.
+idle.cpu_fraction_max = 0.05
+
+# GPU frame time on the development machine (RTX 4090) at 1080p: the budget that stands for 60 fps on a GTX 1660 Super (docs/预研规划.md D15)
+gpu.frame_ms_max = 3.0

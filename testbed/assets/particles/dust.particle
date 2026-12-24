@@ -1,0 +1,39 @@
+# Dust motes floating in the air (D23, the second type: checks that the same framework covers a slow, long-lived
+# particle). Like the drips, only the motes inside a light shaft show. Uses the custom WGSL module eddy (eddy.wgsl next
+# to this file) as the example of the custom motion interface. Format: docs/粒子系统.md.
+spawn = lifetime size velocity brightness
+spawn.lifetime.min = 8
+spawn.lifetime.max = 12
+spawn.size.min = 0.002
+spawn.size.max = 0.005
+spawn.velocity.base = 0 0 0
+spawn.velocity.jitter = 0.02 0.01 0.02
+spawn.brightness.min = 0.3
+spawn.brightness.max = 1.7
+
+# Almost weightless: a little settling, carried by the scene wind volumes, noise gusts and a slow eddy of its own.
+update = gravity drag wind turbulence wgsl:eddy
+update.gravity.accel = 0 -0.01 0
+update.drag.rate = 0.8
+update.wind.coupling = 0.6
+update.turbulence.strength = 0.03
+update.turbulence.scale = 1.5
+update.turbulence.speed = 0.08
+update.eddy.coupling = 0.4
+update.eddy.frequency = 0.05
+update.eddy.speed = 0.04
+
+collide = colliders
+collide.colliders.response = die
+
+# Slow motes: no reactive weight, TAA may accumulate them.
+render = sprite light fade
+render.sprite.min_px = 1
+render.sprite.soft_depth = 0.2
+render.sprite.reactive = 0
+render.light.row = atmosphere
+render.light.brightness = 0.8
+render.light.phase_g = 0.45
+render.light.ambient = 0.05
+render.fade.in = 0.15
+render.fade.out = 0.2
