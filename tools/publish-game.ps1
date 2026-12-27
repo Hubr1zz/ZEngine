@@ -2,7 +2,9 @@
 <#
 .SYNOPSIS
   Publishes a game's own exe (games/<Game>.App) with Native AOT to artifacts/games/<Game> and plays it for a moment in a
-  (hidden) window, from that folder alone: the exe, the native libraries and the game's assets beside it.
+  (hidden) window, from that folder alone: the exe, the native libraries and the game's assets beside it. The files its
+  scenes name in shared content (IGame.SharedContent, e.g. the decor library) are copied beside the exe under the same
+  paths, only the ones named; then every world of the game is opened once from the published folder.
 .OUTPUTS
   out/games/<Game>/window.png ; exit code 0 when the publish had no unexpected ILC warning and the run succeeded.
 #>
@@ -58,22 +60,68 @@ if ($tools) {
     exit 1
 }
 
-if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
-# Started from elsewhere: a game finds its files from where its exe is, not from the working directory.
-Push-Location ([IO.Path]::GetTempPath())
-try {
-    $log = & $exe $visibility --frames $Frames --out $outDir 2>&1
-    $code = $LASTEXITCODE
-}
-finally { Pop-Location }
-$png = Join-Path $outDir 'window.png'
-$log | ForEach-Object { Write-Host "  $_" }
-# The run must have found its files beside the exe, not in the repository.
-$beside = [bool]($log | Select-String -SimpleMatch $artifacts -Quiet)
-$fromRepository = [bool]($log | Select-String -SimpleMatch (Join-Path $root 'games') -Quiet)
-if ($code -ne 0 -or -not (Test-Path $png) -or (Get-Item $png).Length -eq 0 -or -not $beside -or $fromRepository) {
-    Write-Host "publish-game: $Game FAILED (exit $code, content beside the exe: $beside, content from the repository: $fromRepository)"
+# Shared content: what the game's scenes, prefabs, .materials files and models name outside its own folder goes beside the
+# exe under the same path. The published folder is then asked the same question (--root), so a file that is missing there
+# fails here and not in play, also when no test run would come near it.
+$gameName = $Game.ToLowerInvariant()
+$testbed = Join-Path $root 'testbed/ZTestbed/bin/Debug/net10.0/ZTestbed.exe'
+$buildLog = dotnet build testbed/ZTestbed -c Debug -nologo 2>&1
+if ($LASTEXITCODE -ne 0) {
+    $buildLog | Select-String -Pattern 'error' | ForEach-Object { Write-Host $_ }
+    Write-Host 'publish-game: building ZTestbed (scenes refs) failed'
     exit 1
 }
-Write-Host "publish-game: $Game ok -> $png"
+$refLog = & $testbed scenes refs --game $gameName 2>&1
+if ($LASTEXITCODE -ne 0) {
+    $refLog | ForEach-Object { Write-Host "  $_" }
+    Write-Host "publish-game: the content of $Game names files it cannot be published with (ZTestbed scenes refs --game $gameName)"
+    exit 1
+}
+# stdout only: anything the command says on stderr while it succeeds is a remark, not a file
+$shared = @($refLog | Where-Object { $_ -is [string] -and $_ })
+foreach ($file in $shared) {
+    $target = Join-Path $artifacts $file
+    New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root $file) -Destination $target
+}
+$sharedMb = ($shared | ForEach-Object { (Get-Item -LiteralPath (Join-Path $root $_)).Length } | Measure-Object -Sum).Sum / 1MB
+Write-Host ("publish-game: {0} shared file(s) beside the exe, {1:F2} MB" -f $shared.Count, $sharedMb)
+$refLog = & $testbed scenes refs --game $gameName --root $artifacts 2>&1
+if ($LASTEXITCODE -ne 0) {
+    $refLog | ForEach-Object { Write-Host "  $_" }
+    Write-Host "publish-game: the published folder lacks files its scenes name"
+    exit 1
+}
+
+if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+# One run from the published folder; $scene: a world to open instead of the start scene. False when it failed.
+function Invoke-Published([string]$label, [string]$runOut, [int]$frames, [string]$scene) {
+    $arguments = @($visibility, '--frames', $frames, '--out', $runOut)
+    if ($scene) { $arguments += @('--scene', $scene) }
+    # Started from elsewhere: a game finds its files from where its exe is, not from the working directory.
+    Push-Location ([IO.Path]::GetTempPath())
+    try {
+        $log = & $exe @arguments 2>&1
+        $code = $LASTEXITCODE
+    }
+    finally { Pop-Location }
+    $png = Join-Path $runOut 'window.png'
+    $log | ForEach-Object { Write-Host "  $_" }
+    # The run must have found its files beside the exe, not in the repository.
+    $beside = [bool]($log | Select-String -SimpleMatch $artifacts -Quiet)
+    $fromRepository = [bool]('games', 'testbed', 'assets' | Where-Object { $log | Select-String -SimpleMatch (Join-Path $root $_) -Quiet })
+    if ($code -ne 0 -or -not (Test-Path $png) -or (Get-Item $png).Length -eq 0 -or -not $beside -or $fromRepository) {
+        Write-Host "publish-game: $label FAILED (exit $code, content beside the exe: $beside, content from the repository: $fromRepository)"
+        return $false
+    }
+    Write-Host "publish-game: $label ok -> $png"
+    return $true
+}
+if (-not (Invoke-Published $Game $outDir $Frames '')) { exit 1 }
+# Every world once, briefly (the start scene again when it is one: cheap, its cells are derived by now): opening a world
+# reads the files the reference list cannot see, such as paths written in .params.
+foreach ($world in Get-ChildItem "games/$Game/assets" -Recurse -Filter '*.world' | Sort-Object FullName) {
+    $relative = [IO.Path]::GetRelativePath($root, $world.FullName).Replace('\', '/')
+    if (-not (Invoke-Published "$Game $($world.BaseName)" (Join-Path $outDir "worlds/$($world.BaseName)") 30 $relative)) { exit 1 }
+}
 Write-Host 'publish-game: pass'

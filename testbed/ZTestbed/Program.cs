@@ -21,6 +21,8 @@ internal static class Program
             return IdCommand.Run(args[1..], ContentPaths.FindRoot());
         if (args.Length > 0 && args[0] == SceneCommand.Name)
             return SceneCommand.Run(args[1..], ContentPaths.FindRoot());
+        if (args.Length > 0 && args[0] == AssetCommand.Name)
+            return AssetCommand.Run(args[1..], ContentPaths.FindRoot());
         if (args.Length > 0 && args[0] == AudioDemo.Name)
             return AudioDemo.Run(args[1..], ContentPaths.FindRoot());
         var processStart = Process.GetCurrentProcess().StartTime.ToUniversalTime();
@@ -63,7 +65,7 @@ internal static class Program
         {
             using var content = RunContent.Open(game, options, root, paramsPath, sceneName, scenePath, TestContent.Folders, !options.Headless);
             if (options.ImportMaterials != null)
-                return Tools.ImportMaterials(content.Scene, options.OutFile!, content.Palettes.Open);
+                return Tools.ImportMaterials(content.Scene, options.OutFile!, content.Palettes.Open, root);
             content.Finish();
             var camera = content.ResolveCamera(options, out error);
             if (error.Length > 0)

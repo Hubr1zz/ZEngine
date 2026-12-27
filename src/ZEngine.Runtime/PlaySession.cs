@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using ZEngine.Core;
+using ZEngine.Core.Scenes;
 using ZEngine.Platform;
 using ZEngine.Render;
 using ZEngine.Simulation;
@@ -57,7 +58,8 @@ public sealed class PlaySession
 
     /// <summary>Creates the world and adds the marker instance to <paramref name="scene"/>; call before the Renderer is built. Without a scene the host calls <see cref="AddTo"/>.</summary>
     /// <param name="source">The scene text the session plays, for the head of its replays (<see cref="SceneHost.Stamp"/>); null for a built-in scene.</param>
-    public PlaySession(RunOptions options, Scene? scene, string? paramsPath, string? root, CreatureView? creatures, IGame game, ReplayScene? source, StreamSession? stream = null)
+    /// <param name="text">The composed scene, for a game that builds its world from it without creatures (<see cref="IGame.BuildsWorldFrom"/>); <paramref name="worldFile"/> is its <c>.world</c> file.</param>
+    public PlaySession(RunOptions options, Scene? scene, string? paramsPath, string? root, CreatureView? creatures, IGame game, ReplayScene? source, StreamSession? stream = null, ComposedScene? text = null, WorldFile? worldFile = null)
     {
         _options = options;
         _paramsPath = paramsPath;
@@ -68,11 +70,12 @@ public sealed class PlaySession
         _game = game;
         _input = new PlayerInput(game, root);
         _creatures = creatures;
-        _world = creatures?.CreateWorld(options.Seed, _tickRate) ?? game.CreateWorld(options.Seed, _tickRate);
+        _world = creatures?.CreateWorld(options.Seed, _tickRate) ?? CreateWorld(game, text, worldFile, options.Seed, _tickRate, root);
         ContentPaths.LoadRates(_world, root, game);
         if (paramsPath != null)
             (DayHour, IsDayHeld) = RenderSettings.ReadDay(ParamFile.Load(paramsPath));
         _stream = stream;
+        Presentation = new Presentation(game, stream);
         stream?.Attach(_world, game);
         if (stream != null && creatures != null)
             creatures.Connect(_world);
@@ -144,11 +147,10 @@ public sealed class PlaySession
 
     public bool FeedbackRequested(Input input) => input.WasPressed(Key.F9);
 
-    /// <summary>Moves the marker box or the creatures' bone boxes to the interpolated state, and the lamps of a streamed world to where the game has them.</summary>
+    /// <summary>Moves the marker box or the creatures' bone boxes to the interpolated state, and tells a new picture what the game shows (<see cref="Presentation"/>).</summary>
     public void ApplyTransforms(Renderer renderer)
     {
-        _stream?.ChangeLights(_game, _world);
-        _stream?.ShowObjects(_game, _world, (float)_stepper.Alpha);
+        Presentation.Frame(_world, (float)_stepper.Alpha, renderer);
         if (_creatures != null)
         {
             _creatures.Apply(renderer, _world, (float)_stepper.Alpha);
@@ -181,8 +183,14 @@ public sealed class PlaySession
         return view;
     }
 
-    /// <summary>Target rain intensity 0..1 (天气 panel), sent as the weather.rain input every tick.</summary>
-    public float RainTarget { get; set; }
+    /// <summary>
+    /// The developer's rain (天气 panel), sent as the weather.rain input every tick: null leaves the rain to the game
+    /// (<see cref="GameRain"/>), a value overrides it (0 = no rain). A game's exe never sets it.
+    /// </summary>
+    public float? RainOverride { get; set; }
+
+    /// <summary>The rain the game asks for now (its <see cref="IWeatherDriver"/>), or null when the game does not decide the rain.</summary>
+    public float? GameRain => _world.Get<IWeatherDriver>()?.RainTarget(_world);
 
     /// <summary>The simulation's weather as plain numbers for the renderer.</summary>
     public RainState Weather
@@ -206,8 +214,11 @@ public sealed class PlaySession
     /// <summary>Whether the game's worlds carry weather (the 天气 panel then drives the simulation; otherwise a local preview).</summary>
     public bool HasWeather => _world.Get<WeatherField>() != null;
 
-    /// <summary>Called after every tick <see cref="Update"/> runs, for presentation that follows events (sound). Not called for ticks fast-forwarded by --resume.</summary>
-    public Action<World>? Ticked { get; set; }
+    /// <summary>
+    /// What the game shows and sounds of its world (<see cref="IGame.Present"/>), asked after every tick <see cref="Update"/>
+    /// runs. The host connects the audio to it. Ticks fast-forwarded by --resume are not heard.
+    /// </summary>
+    public Presentation Presentation { get; }
 
     public World World => _world;
 
@@ -222,13 +233,13 @@ public sealed class PlaySession
         for (var plan = 0; plan < _creatureWatchers.Length; plan++)
         {
             if (_creatureWatchers[plan].Poll() && _creatures!.Reload(plan, _creatureWatchers[plan].Current, _world))
-                _recorder = new ReplayRecorder(_tickRate);
+                Reloaded();
         }
         for (var i = 0; i < _gameWatchers.Length; i++)
         {
             var file = _creatures!.GameFiles[i];
             if (_gameWatchers[i].Poll() && _creatures.ReloadGameFile(file.Path, file.FullPath, _gameWatchers[i].Current, _world))
-                _recorder = new ReplayRecorder(_tickRate);
+                Reloaded();
         }
         var ticks = _stepper.Advance(deltaSeconds);
         for (var i = 0; i < ticks; i++)
@@ -237,17 +248,25 @@ public sealed class PlaySession
             _input.Actions.ClearTaps();
     }
 
+    // Hot reload changed the world: clips start again so each runs with one set of params, and the picture is told anew.
+    private void Reloaded()
+    {
+        _recorder = new ReplayRecorder(_tickRate);
+        Presentation.Invalidate();
+    }
+
     /// <summary>One tick by hand while <see cref="Paused"/>, without player input.</summary>
     public void StepOnce() => RunTick(SampleFrame());
 
-    // The input of a tick: the game's sample of the mapped actions plus the 天气 panel's clock and its target as the held weather.rain
-    // axis, so it is recorded in the replay (docs/雨淋潮湿.md) and a tick stepped by hand rains like the ones before it.
+    // The input of a tick: the game's sample of the mapped actions plus the 天气 panel's clock and, while the developer overrides
+    // the rain, the held weather.rain axis, so it is recorded in the replay (docs/雨淋潮湿.md) and a tick stepped by hand rains
+    // like the ones before it. Without an override the frame is the game's.
     private InputFrame SampleFrame()
     {
         var frame = DayActions.Set(_game.SampleInput(_input), DayHour, IsDayHeld);
-        if (frame.Layout.IndexOf(WeatherActions.Rain) < 0)
+        if (RainOverride is not { } rain || frame.Layout.IndexOf(WeatherActions.Rain) < 0)
             return frame;
-        return frame.WithAxis(WeatherActions.Rain, RainTarget);
+        return frame.WithAxis(WeatherActions.Rain, WeatherField.OverrideAxis(rain));
     }
 
     private void RunTick(InputFrame frame)
@@ -259,8 +278,7 @@ public sealed class PlaySession
         _recorder.Step(_world, frame);
         DayHour = null;
         _creatures?.AfterTick(_world);
-        _stream?.MoveObjects(_game, _world);
-        Ticked?.Invoke(_world);
+        Presentation.AfterTick(_world);
         _current = PlayerPosition();
     }
 
@@ -286,8 +304,9 @@ public sealed class PlaySession
             _sessionInputs.Add(input);
             _recorder.Step(_world, input);
             _creatures?.AfterTick(_world);
-            _stream?.MoveObjects(_game, _world);
         }
+        // Nothing of the skipped ticks is heard; the picture is told how things are now.
+        Presentation.Invalidate();
         // The replay set the clock already.
         DayHour = null;
         _current = PlayerPosition();
@@ -365,6 +384,14 @@ public sealed class PlaySession
         Console.WriteLine($"play: {_world.Tick} tick(s), {_stepper.DroppedTicks} dropped by the per-frame cap; {_game.Describe(_world)}");
         if (_stream != null)
             Console.WriteLine(_stream.Summary());
+    }
+
+    // Without creatures: the world of the scene when the game makes something of it, else the game's plain world.
+    private static World CreateWorld(IGame game, ComposedScene? text, WorldFile? worldFile, ulong seed, int tickRate, string? root)
+    {
+        if (text == null || !game.BuildsWorldFrom(text))
+            return game.CreateWorld(seed, tickRate);
+        return game.CreateSceneWorld(text, worldFile, seed, tickRate, path => ParamFile.Load(ContentPaths.Resolve(path, root) ?? throw new FileNotFoundException($"scene file not found: {path}")));
     }
 
     private Replay InScene(Replay replay) => _scene is { } scene ? replay.InScene(scene) : replay;

@@ -55,6 +55,7 @@ public sealed unsafe partial class RenderGraph : IDisposable
     private GpuSpanTimer? _passSpans;
     private readonly Dictionary<string, GraphResource> _resources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GpuTexture> _textures = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GpuTexture?> _imports = new(StringComparer.Ordinal);
     private bool _isSetup;
 
     public RenderGraph(GpuDevice gpu, GBufferLayout layout)
@@ -64,6 +65,9 @@ public sealed unsafe partial class RenderGraph : IDisposable
         foreach (var channel in layout.All)
             Declare(channel.Name, channel.Format);
     }
+
+    /// <summary>The graph draws into its own textures only: no pass has to write <see cref="Target"/>.</summary>
+    public bool IsOffscreen { get; init; }
 
     public GBufferLayout Layout { get; }
 
@@ -100,6 +104,18 @@ public sealed unsafe partial class RenderGraph : IDisposable
 
     /// <summary>Declares (or redeclares) a target-sized texture that is filled by copying another texture into it.</summary>
     public void DeclareCopy(string name, WGPUTextureFormat format) => Redeclare(name, new GraphResource(format, 0, 0, 1, false, 1, false, true));
+
+    /// <summary>
+    /// Makes a texture of another graph readable here under <paramref name="name"/>. Name it before <see cref="Setup"/>, give the
+    /// texture before every <see cref="Execute"/>; a new one bumps <see cref="Generation"/>.
+    /// </summary>
+    internal void Import(string name, GpuTexture? texture = null)
+    {
+        if (_imports.TryGetValue(name, out var existing) && existing == texture)
+            return;
+        _imports[name] = texture;
+        Generation++;
+    }
 
     /// <summary>Size of a target-sized resource at the current target size.</summary>
     public (int Width, int Height) SizeOf(string name)
@@ -227,7 +243,7 @@ public sealed unsafe partial class RenderGraph : IDisposable
 
     public void Validate()
     {
-        var written = new HashSet<string>(StringComparer.Ordinal);
+        var written = new HashSet<string>(_imports.Keys, StringComparer.Ordinal);
         foreach (var pass in _passes)
         {
             foreach (var read in pass.Reads)
@@ -242,7 +258,7 @@ public sealed unsafe partial class RenderGraph : IDisposable
                 written.Add(write);
             }
         }
-        if (!written.Contains(Target))
+        if (!IsOffscreen && !written.Contains(Target))
             throw new InvalidOperationException($"render graph: no pass writes '{Target}'");
     }
 
@@ -286,6 +302,8 @@ public sealed unsafe partial class RenderGraph : IDisposable
     {
         if (_textures.TryGetValue(name, out var texture))
             return texture;
+        if (_imports.TryGetValue(name, out var imported) && imported != null)
+            return imported;
         throw new KeyNotFoundException($"render graph: resource '{name}' is not allocated");
     }
 

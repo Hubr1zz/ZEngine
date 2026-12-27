@@ -1,3 +1,4 @@
+using System.Globalization;
 using Roslyn.Utilities;
 using ZEngine.WebGPU;
 
@@ -6,8 +7,8 @@ namespace ZEngine.Render;
 /// <summary>
 /// Frame steps FroxelInject + FroxelIntegrate in one timed compute pass. Inject (froxel_inject.wgsl, 4x4x4 groups) lights
 /// every froxel at a jittered point (medium, main light with a disc-jittered cascade shadow and soft louver cookie,
-/// shadowed local lights, probe ambient, two-lobe phase; stored as sun / lamp / ambient luminance, the hue is applied in
-/// fog apply) and blends it with the history; it runs
+/// shadowed local lights of the cluster cell the point shows in (<see cref="ClusterResources"/>), probe ambient, two-lobe
+/// phase; stored as sun / lamp / ambient luminance, the hue is applied in fog apply) and blends it with the history; it runs
 /// <see cref="FroxelResources.Dispatches"/> times, ping-ponging the scatter textures. Integrate (froxel_integrate.wgsl,
 /// one thread per column) accumulates in-scatter and transmittance front to back. Group 0 = the scene bindings.
 /// </summary>
@@ -19,6 +20,8 @@ public sealed unsafe class FroxelPass : IRenderPass
     private readonly SceneResources _scene;
     private readonly ShadowResources _shadows;
     private readonly FroxelResources _froxels;
+    private readonly ClusterResources _cluster;
+    private readonly float? _floor;
     private readonly nint[] _injectGroups = new nint[2];
     private readonly nint[] _integrateGroups = new nint[2];
     private SceneBindings? _bindings;
@@ -32,11 +35,14 @@ public sealed unsafe class FroxelPass : IRenderPass
     private WGPUComputePipelineImpl* _integratePipeline;
     private int _generation = -1;
 
-    public FroxelPass(SceneResources scene, ShadowResources shadows, FroxelResources froxels)
+    /// <param name="floor">World height below which there is no fog (planar reflection: the air under the water is not there); null = fog everywhere.</param>
+    public FroxelPass(SceneResources scene, ShadowResources shadows, FroxelResources froxels, ClusterResources cluster, float? floor = null)
     {
+        _floor = floor;
         _scene = scene;
         _shadows = shadows;
         _froxels = froxels;
+        _cluster = cluster;
     }
 
     public string Name => "Froxel";
@@ -49,7 +55,7 @@ public sealed unsafe class FroxelPass : IRenderPass
     {
         var gpu = graph.Gpu;
         var common = ShaderLibrary.Load("common.wgsl") + ShaderLibrary.Load("scene_common.wgsl");
-        _injectShader = gpu.CreateShader("froxel_inject.wgsl", common + ShaderLibrary.Load("froxel_inject.wgsl"));
+        _injectShader = gpu.CreateShader("froxel_inject.wgsl", common + ShaderLibrary.Load("cluster.wgsl") + ShaderLibrary.Load("shade_light.wgsl") + ShaderLibrary.Load("froxel_inject.wgsl") + FogShare(_floor));
         _integrateShader = gpu.CreateShader("froxel_integrate.wgsl", common + ShaderLibrary.Load("shade_fog.wgsl") + ShaderLibrary.Load("froxel_integrate.wgsl"));
         _bindings = new SceneBindings(graph, _scene, _shadows, "froxel");
         var compute = WGPU.WGPUShaderStage_Compute;
@@ -59,6 +65,7 @@ public sealed unsafe class FroxelPass : IRenderPass
             GpuHelpers.SamplerLayout(1, compute),
             GpuHelpers.StorageTextureLayout(2, compute, FroxelResources.Format, WGPUTextureViewDimension._3D),
             GpuHelpers.BufferLayout(3, compute, WGPUBufferBindingType.Uniform, true),
+            .. ClusterResources.LayoutEntries(4, compute),
         ]);
         _integrateLayout = GpuHelpers.CreateBindGroupLayout(gpu, "froxel_integrate.bgl",
         [
@@ -69,6 +76,14 @@ public sealed unsafe class FroxelPass : IRenderPass
         _integratePipelineLayout = GpuHelpers.CreatePipelineLayout(gpu, "froxel_integrate.layout", [(nint)_bindings.Layout, (nint)_integrateLayout]);
         _injectPipeline = GpuHelpers.CreateComputePipeline(gpu, "froxel_inject", _injectPipelineLayout, _injectShader);
         _integratePipeline = GpuHelpers.CreateComputePipeline(gpu, "froxel_integrate", _integratePipelineLayout, _integrateShader);
+    }
+
+    /// <summary>The function froxel_inject.wgsl scales the medium with.</summary>
+    private static string FogShare(float? floor)
+    {
+        if (floor is not { } height)
+            return "fn fog_share(p: vec3f) -> f32 { return 1.0; }\n";
+        return string.Create(CultureInfo.InvariantCulture, $"fn fog_share(p: vec3f) -> f32 {{ return select(0.0, 1.0, p.y > f32({height:F6})); }}\n");
     }
 
     [PerformanceSensitive("docs/性能与资源设计.md#7")]
@@ -82,6 +97,8 @@ public sealed unsafe class FroxelPass : IRenderPass
         WGPUPassTimestampWrites* timestamps = null;
         if (context.Timer != null)
             timestamps = context.Timer.Writes(GpuTimer.FroxelBegin, GpuTimer.FroxelEnd);
+        if (timestamps == null)
+            timestamps = context.SpanWrites();
         var pass = GpuHelpers.BeginComputePass(context.Encoder, "froxel"u8, timestamps);
         WGPU.ComputePassEncoderSetBindGroup(pass, 0, _bindings!.Group(graph), 0, null);
         WGPU.ComputePassEncoderSetPipeline(pass, _injectPipeline);
@@ -113,6 +130,7 @@ public sealed unsafe class FroxelPass : IRenderPass
                 GpuHelpers.SamplerEntry(1, _froxels.Sampler),
                 GpuHelpers.TextureEntry(2, _froxels.Scatter(1 - i).View),
                 GpuHelpers.BufferEntry(3, _froxels.DispatchBuffer, (ulong)sizeof(FroxelDispatch)),
+                .. _cluster.Entries(4),
             ]);
             _integrateGroups[i] = (nint)GpuHelpers.CreateBindGroup(gpu, $"froxel_integrate.bg{i}", _integrateLayout,
             [

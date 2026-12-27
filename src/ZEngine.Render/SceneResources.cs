@@ -101,6 +101,17 @@ public sealed unsafe partial class SceneResources : IDisposable
         Draws.LoadStatic();
     }
 
+    /// <summary>Exchanges <see cref="FrameBuffer"/> and <see cref="FogBuffer"/> with those of another view; call it again to put them back.</summary>
+    internal void SwapView(ref WGPUBufferImpl* frame, ref WGPUBufferImpl* fog)
+    {
+        var ownFrame = FrameBuffer;
+        FrameBuffer = frame;
+        frame = ownFrame;
+        var ownFog = FogBuffer;
+        FogBuffer = fog;
+        fog = ownFog;
+    }
+
     /// <summary>Vertex and index buffers of every mesh (scene meshes and streamed ones).</summary>
     public MeshPool Pool { get; private set; }
 
@@ -172,6 +183,10 @@ public sealed unsafe partial class SceneResources : IDisposable
             flags |= GpuMaterial.HatchFlag;
         if (material.HatchAlongU)
             flags |= GpuMaterial.HatchAlongUFlag;
+        if (material.Foliage || material.Outline == OutlineGroup.Foliage)
+            flags |= GpuMaterial.OutlineFoliageFlag;
+        else if (material.Outline == OutlineGroup.Decor)
+            flags |= GpuMaterial.OutlineDecorFlag;
         return flags;
     }
 
@@ -194,6 +209,9 @@ public sealed unsafe partial class SceneResources : IDisposable
         Specular = material.Specular,
         Roughness = material.Roughness,
         BrushLight = material.Shading == ShadingModel.Lit ? material.BrushLight : 0f,
+        Transmission = material.Transmission,
+        TransmissionRow = material.TransmissionRow,
+        TransmissionDepth = material.TransmissionDepth,
         EmissiveColor = material.EmissiveColor.GetValueOrDefault(),
         HasEmissiveColor = material.EmissiveColor.HasValue ? 1u : 0u,
         Flags = MaterialFlags(material),

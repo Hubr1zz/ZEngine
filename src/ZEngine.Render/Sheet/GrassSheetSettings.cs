@@ -21,6 +21,8 @@ public enum GrassSheetDebug
     Path,
     /// <summary>Which draw a pixel comes from: red near blades, blue far blades, yellow gold blades, dark floor, brown ground.</summary>
     Kind,
+    /// <summary>Lights besides the main one: red on the side the camera sees, green through the blades.</summary>
+    Lights,
 }
 
 /// <summary>One step of a color ramp: linear color and relative width.</summary>
@@ -59,7 +61,7 @@ public readonly record struct GrassSheetRow(string Name, float From, float To)
 /// sheet.sky_horizon, sky_zenith, sky_ground = r g b (linear), sky_falloff, sky_sun_deg
 ///                                 the sky behind the grass; sky_falloff = how fast it turns from the horizon to the
 ///                                 zenith color, sky_sun_deg = angular radius of the sun disc, 0 = none
-/// sheet.debug = none|height|lean|tone|shadow|patch|path|kind
+/// sheet.debug = none|height|lean|tone|shadow|patch|path|kind|lights
 /// </code>
 /// </summary>
 public sealed class GrassSheetSettings
@@ -163,7 +165,7 @@ public sealed class GrassSheetSettings
         if (Enum.TryParse<GrassSheetDebug>(view, true, out var debug) && Enum.IsDefined(debug))
             Debug = debug;
         else
-            log?.WriteLine($"params: {Prefix}debug '{view}' is not none|height|lean|tone|shadow|patch|path|kind; keeping {Debug}");
+            log?.WriteLine($"params: {Prefix}debug '{view}' is not none|height|lean|tone|shadow|patch|path|kind|lights; keeping {Debug}");
     }
 
     private static GrassSheetStep Step(float r, float g, float b, float width) => new(Linear(new Vector3(r, g, b)), width);

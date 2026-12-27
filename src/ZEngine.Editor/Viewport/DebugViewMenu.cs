@@ -94,6 +94,7 @@ internal sealed class DebugViewMenu(EditorApp app, EditorContext editor)
         DebugView.PaletteRegion => "区域调色板",
         DebugView.Hatch => "排线",
         DebugView.Lod => "模型档位",
+        DebugView.Transmission => "透光",
         _ => view.ToString(),
     };
 }

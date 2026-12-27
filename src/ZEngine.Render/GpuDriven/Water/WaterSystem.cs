@@ -4,7 +4,7 @@ using ZEngine.WebGPU;
 
 namespace ZEngine.Render;
 
-/// <summary>WGSL <c>WaterUniforms</c> (112 bytes) of water_common.wgsl.</summary>
+/// <summary>WGSL <c>WaterUniforms</c> (128 bytes) of water_common.wgsl.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct WaterUniforms
 {
@@ -23,6 +23,8 @@ public struct WaterUniforms
     public Vector4 Mover1;
     public Vector4 Mover2;
     public Vector4 Mover3;
+    /// <summary>Planar reflection: Y water.reflectivity, Z water.reflection_distort.</summary>
+    public Vector4 Reflection;
 
     public void SetMover(int index, Vector4 mover)
     {
@@ -99,9 +101,20 @@ public sealed unsafe class WaterSystem : IDisposable
         _uniforms.Damping = MathF.Exp(-settings.Damping * _uniforms.Dt);
         _uniforms.Absorb = settings.Absorb;
         _uniforms.EdgeFade = settings.EdgeFade;
+        _uniforms.Reflection = Vector4.Zero;
         _uniforms.MoverCount = (uint)movers.Count;
         for (var i = 0; i < PresentationMovers.Max; i++)
             _uniforms.SetMover(i, i < movers.Count ? movers[i] : Vector4.Zero);
+        _gpu.Write(UniformBuffer, _uniforms);
+    }
+
+    /// <summary>The planar reflection <see cref="WaterPass"/> draws first and then reads; null while water.reflection was never on.</summary>
+    internal PlanarReflection? Reflection { get; set; }
+
+    /// <summary>After <see cref="Prepare"/>: the surface shows <see cref="Reflection"/> this frame.</summary>
+    internal void ShowReflection(WaterSettings settings)
+    {
+        _uniforms.Reflection = new Vector4(0f, settings.Reflectivity, settings.ReflectionDistort, 0f);
         _gpu.Write(UniformBuffer, _uniforms);
     }
 

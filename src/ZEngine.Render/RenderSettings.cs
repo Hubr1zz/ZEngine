@@ -59,6 +59,8 @@ public enum DebugView
     Hatch = 25,
     /// <summary>Level of detail each mesh is drawn with (lod.*): green the finest, then yellow, orange, red; grey = the model has only one.</summary>
     Lod = 26,
+    /// <summary>Only the light that comes through thin surfaces (materials with transmission), as grey.</summary>
+    Transmission = 27,
 }
 
 /// <summary>Values driven by the parameter file (hot reloadable).</summary>
@@ -501,7 +503,7 @@ public sealed class RenderSettings
     /// <summary>hatch.*: pen strokes on materials with hatch = 1.</summary>
     public HatchSettings Hatch { get; } = new();
 
-    /// <summary>outline.*: thin lines where the depth jumps, plants apart from the rest (off by default).</summary>
+    /// <summary>outline.*: thin lines where the depth jumps, plants and props apart from the rest (on by default).</summary>
     public OutlineSettings Outline { get; } = new();
 
     /// <summary>
@@ -806,8 +808,10 @@ public sealed class RenderSettings
                 return DebugView.Hatch;
             case "lod":
                 return DebugView.Lod;
+            case "transmission":
+                return DebugView.Transmission;
             default:
-                log?.WriteLine($"params: debug.view '{value}' is not none|shadow|cascade|cookie|light_pos|row|t|fog|volumetric|indirect|probe_ao|probe_validity|ao_probe|ao_small|ao_capsule|ao|rain|vignette|moisture|cluster_lights|cluster_decals|contact_shadow|probe_levels|probe_blocked|palette_region|hatch|lod; keeping {DebugView}");
+                log?.WriteLine($"params: debug.view '{value}' is not none|shadow|cascade|cookie|light_pos|row|t|fog|volumetric|indirect|probe_ao|probe_validity|ao_probe|ao_small|ao_capsule|ao|rain|vignette|moisture|cluster_lights|cluster_decals|contact_shadow|probe_levels|probe_blocked|palette_region|hatch|lod|transmission; keeping {DebugView}");
                 return DebugView;
         }
     }

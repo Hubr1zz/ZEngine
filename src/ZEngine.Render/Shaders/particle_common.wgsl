@@ -1,4 +1,4 @@
-// D23 particle simulation framework, prepended (after common.wgsl, scene_common.wgsl and particle_struct.wgsl) to every
+// D23 particle simulation framework, prepended (after common.wgsl, scene_common.wgsl, shade_light.wgsl and particle_struct.wgsl) to every
 // generated particle compute shader (ParticleCodegen). The generated part defines spawn_modules, update_modules,
 // collide_modules and shade_modules plus the module constants; particle_sim.wgsl holds cs_main. Group 0 is the scene
 // bind group (SceneBindings: lights, shadows, cookies, palette, fog, probes); group 1 is the particle data below.
@@ -16,16 +16,17 @@ struct Emitter {
     seed: u32,          // hash of the run seed and the emitter name
     row: u32,           // palette row of every light component, ATMOSPHERE_ROW = the fog rows (sun / lamp / fog)
     brightness: f32,
-    enabled: u32,       // 0 = spawns nothing (live particles finish their life)
+    enabled: u32,       // 0 = spawns nothing (live particles finish their life), EMITTER_LEFT_OUT = not simulated in this step
     period: f32,        // spawn cycles per clock wrap (ParticleClock.Period: whole generations, about 2^20 cycles)
     generations: u32,   // generations per clock wrap
     cycles: f32,        // this step's spawn clock (ParticleClock, double precision on the CPU): cycles (rate x seconds)
     wraps: u32,         // since the last wrap, and the wraps before; keeps every f32 of the schedule small
     throttle: f32,      // share of the scheduled spawns that happen (runtime, e.g. eave drips x wetness; 1 = all)
     floor: f32,         // height at which its particles end; FLOOR_RAIN_MAP = the top surface of the rain map
+    hit_scale: vec4f,   // of a type in a hit list: factor on its count on the ground (x) and on water (y), on its size there (z, w)
 }
 
-// One simulation step (GpuParticleStep, a 256-byte slot of a dynamic-offset uniform buffer; prewarm uses several).
+// One simulation step (GpuParticleStep, 48 bytes, a 256-byte slot of a dynamic-offset uniform buffer; prewarm uses several).
 struct ParticleStep {
     frame: u32,         // simulation frame since the last reset
     time: f32,          // frame x dt
@@ -35,6 +36,7 @@ struct ParticleStep {
     collider_count: u32,
     _pad0: u32,
     _pad1: u32,
+    water: vec4f,       // the water patch: center x, z, half its side (0 = no water), level at rest
 }
 
 // Scene wind volume (particle.wind.<name>, GpuWindVolume).
@@ -67,6 +69,7 @@ struct Collider {
 @group(1) @binding(9) var rain_map: texture_2d_array<f32>;
 
 const ATMOSPHERE_ROW: u32 = 0xFFFFFFFEu;
+const EMITTER_LEFT_OUT: u32 = 2u;
 const FLOOR_RAIN_MAP: f32 = 1e30;
 const RESPONSE_DIE: u32 = 0u;
 const RESPONSE_STICK: u32 = 1u;
@@ -91,16 +94,27 @@ fn rand01(h: u32) -> f32 {
     return f32(h >> 8u) * (1.0 / 16777216.0);
 }
 
-// Inputs of the spawn stage: emitter-local slot id, emitter seed, spawn generation of the slot.
+// Inputs of the spawn stage: emitter-local slot id, emitter seed, spawn generation of the slot, and the normal of the
+// surface it comes from (a type of a `hit` list; up for the particles of an emitter).
 struct SpawnContext {
     id: u32,
     seed: u32,
     generation: u32,
+    normal: vec3f,
 }
 
 // Random number of the spawn stage: fixed for one particle life (depends on the generation, not the frame).
 fn spawn_rand(s: SpawnContext, salt: u32) -> f32 {
     return rand01(particle_hash(s.seed, s.id, s.generation, salt));
+}
+
+// Module cone: a speed in [speed_min, speed_max] at an angle in [inner, outer] degrees to the surface normal (salts 7..9).
+fn cone_velocity(s: SpawnContext, speed_min: f32, speed_max: f32, inner: f32, outer: f32) -> vec3f {
+    let angle = radians(mix(inner, outer, spawn_rand(s, 7u)));
+    let turn = spawn_rand(s, 8u) * 2.0 * PI;
+    let tangent = surface_tangent(s.normal);
+    let side = tangent * cos(turn) + cross(s.normal, tangent) * sin(turn);
+    return (s.normal * cos(angle) + side * sin(angle)) * mix(speed_min, speed_max, spawn_rand(s, 9u));
 }
 
 // Inputs of the update and collide stages (custom WGSL modules receive this).
@@ -175,21 +189,42 @@ fn wind_velocity(p: vec3f, time: f32) -> vec3f {
     return v;
 }
 
-// ---- GPU event chain (D23): interface only ----
+// ---- hits (docs/粒子系统.md 2.4): where a particle struck a surface, for the types of its `hit` list ----
 
-const EVENT_COLLIDE: u32 = 0u;
-const EVENT_DEATH: u32 = 1u;
+// Slowest speed into the surface that counts (m/s): a drop passing behind a wall, which the depth buffer cannot tell from
+// one inside it, moves along the wall, and a particle at rest does not strike anything.
+const HIT_MIN_SPEED: f32 = 0.5;
 
-// Called where a particle collides (normal = surface normal) or reaches the end of its life (normal = 0). The planned
-// event chain appends (kind, emitter, position, velocity, normal) to an event buffer that the spawn stage of a target
-// type reads in the next frame (docs/粒子系统.md, "GPU 事件链"). Not implemented yet: a no-op.
-fn particle_event(kind: u32, p: Particle, normal: vec3f) {
+var<private> hit_pos: vec3f;
+var<private> hit_normal: vec3f;     // 0 = no hit in this step
+
+// Notes the hit of this step where the path crossed the plane of the surface. A crossing longer ago than the last steps
+// means the particle was behind the surface already and only came into view there.
+fn particle_hit(p: Particle, surface: vec3f, n: vec3f) {
+    let speed = -dot(p.vel, n);
+    if (speed < HIT_MIN_SPEED) {
+        return;
+    }
+    let ago = dot(surface - p.pos, n) / speed;
+    if (ago < -0.5 * sim.dt || ago > 2.0 * sim.dt) {
+        return;
+    }
+    hit_pos = p.pos - p.vel * ago;
+    hit_normal = n;
+}
+
+// Highest the waves stand above the level at rest and still count as the water; ground that high next to it does too.
+const WATER_REACH: f32 = 0.08;
+
+// Whether a point of a surface is on the water. The visible bed is always covered by the water in the depth buffer.
+fn on_water(surface: vec3f) -> bool {
+    return all(abs(surface.xz - sim.water.xy) < vec2f(sim.water.z)) && abs(surface.y - sim.water.w) < WATER_REACH;
 }
 
 // ---- collisions ----
 
 fn particle_respond(p: ptr<function, Particle>, surface: vec3f, n: vec3f, response: u32, restitution: f32) {
-    particle_event(EVENT_COLLIDE, *p, n);
+    particle_hit(*p, surface, n);
     if (response == RESPONSE_DIE) {
         (*p).life = 0.0;
         return;
@@ -292,33 +327,9 @@ fn particle_phase(cos_theta: f32, g: f32) -> f32 {
     return 4.0 * PI * hg_phase(cos_theta, g);
 }
 
-// Main light visibility of a point in the air: cascade by view depth, one hardware 2x2 comparison (as the froxels).
-fn particle_sun_visibility(p: vec3f) -> f32 {
-    let c = cascade_index(dot(p - frame.camera_pos, shadow.camera_forward));
-    if (c >= shadow.cascade_count) {
-        return 1.0;
-    }
-    let q = project(shadow.cascade_view_proj[c], p);
-    if (q.z < 0.0) {
-        return 1.0;
-    }
-    return textureSampleCompareLevel(shadow_cascades, shadow_sampler, q.xy, c, q.z);
-}
-
-// Point / spot light visibility; outside a spot's frustum is outside its cone.
-fn particle_local_visibility(light: Light, p: vec3f) -> f32 {
-    var layer = light.shadow_layer;
-    if (light.kind == 1u) {
-        layer = layer + cube_face(p - light.position);
-    }
-    let q = project(local_view_proj[layer], p);
-    if (q.z < 0.0) {
-        return select(1.0, 0.0, light.kind == 2u);
-    }
-    return textureSampleCompareLevel(shadow_local, shadow_sampler, q.xy, layer, q.z);
-}
-
-// Incident luminance at a particle split like the froxels: main light (sun), local lights (lamp), ambient.
+// Incident luminance at a particle split like the froxels: main light (sun), local lights (lamp), ambient, each light
+// as shade_light.wgsl gives it to a point in the air. Every light is walked, not the particle's cluster cell: the
+// simulation is at the 8 storage buffers a stage may bind, the two of the grid do not fit (docs/架构地图.md 第 4 节).
 struct ParticleLight {
     sun: f32,
     lamp: f32,
@@ -336,7 +347,8 @@ fn particle_light(p: vec3f, view_dir: vec3f, g: f32) -> ParticleLight {
             }
             var vis = 1.0;
             if (light.shadowed != 0u) {
-                vis = particle_sun_visibility(p);
+                // The cascade of its depth along the main camera; a particle beside that frustum has no sun shadow.
+                vis = cascade_visibility(cascade_index(dot(p - frame.camera_pos, shadow.camera_forward)), p);
             }
             if (vis > 0.0 && light.cookie_layer != 0u) {
                 vis = vis * louver_cookie(light, p, 0.0, fog.vol_sun_tan);
@@ -344,25 +356,12 @@ fn particle_light(p: vec3f, view_dir: vec3f, g: f32) -> ParticleLight {
             result.sun = result.sun + luminous * vis * particle_phase(dot(light.direction, -view_dir), g);
             continue;
         }
-        let from_light = p - light.position;
-        let d2 = max(dot(from_light, from_light), 0.01);
-        let d = sqrt(d2);
-        let l = from_light / d;
-        var atten = range_window(d, light.range) / (d2 + light.size * light.size);
-        if (light.kind == 2u) {
-            atten = atten * smoothstep(light.outer_cos, light.inner_cos, dot(l, light.direction));
-        }
-        if (atten <= 0.0) {
+        // Lit like the surfaces around them (light.range, softened by the lamp's size), not like the fog (vol_range).
+        let lamp = volume_light(i, light, p, light.range, light.size);
+        if (lamp.atten <= 0.0) {
             continue;
         }
-        var vis = 1.0;
-        if (light.shadowed != 0u) {
-            vis = particle_local_visibility(light, p);
-            if (light.kind == 2u) {
-                vis = vis * cookie(i, light, p);
-            }
-        }
-        result.lamp = result.lamp + luminous * atten * vis * particle_phase(dot(l, -view_dir), g);
+        result.lamp = result.lamp + luminous * lamp.atten * lamp.visibility * particle_phase(dot(-lamp.l, -view_dir), g);
     }
     result.ambient = luminance(frame.ambient);
     let probe = sample_probes(p, vec3f(0.0), false);
@@ -442,7 +441,6 @@ fn emitter_point(e: Emitter, s: SpawnContext) -> vec3f {
     }
 }
 
-// A new particle of generation gen in emitter-local slot local: defaults, shape position, then the spawn modules.
 // Height at which a particle of the emitter ends, so that rain does not get into rooms the camera cannot look into.
 fn emitter_floor(e: Emitter, p: vec3f) -> f32 {
     if (e.floor == FLOOR_RAIN_MAP) {
@@ -451,16 +449,47 @@ fn emitter_floor(e: Emitter, p: vec3f) -> f32 {
     return e.floor;
 }
 
-fn spawn_particle(e: Emitter, emitter_index: u32, local: u32, gen: u32) -> Particle {
+// A new particle: defaults, shape position, then the spawn modules.
+fn spawn_particle(e: Emitter, emitter_index: u32, s: SpawnContext) -> Particle {
     var p: Particle;
     p.emitter = emitter_index;
-    p.generation = gen + 1u;
+    p.generation = s.generation + 1u;
     p.life = 1.0;
     p.size = 0.01;
     p.brightness = 1.0;
-    let s = SpawnContext(local, e.seed, gen);
     p.pos = emitter_point(e, s);
     spawn_modules(&p, s);
     p.brightness = p.brightness * e.brightness;
     return p;
+}
+
+// ---- one step of a live particle ----
+
+// Moves, collides and ages it (not in the step it spawned in), then lights it in the last step of a frame.
+fn step_particle(p: ptr<function, Particle>, e: Emitter, local: u32, spawned_now: bool) {
+    if ((*p).life > 0.0 && !spawned_now) {
+        if (((*p).flags & PARTICLE_STUCK) == 0u) {
+            let c = UpdateContext(sim.dt, sim.time, sim.frame, local, e.seed, (*p).age / (*p).life);
+            update_modules(p, c);
+            (*p).pos = (*p).pos + (*p).vel * sim.dt;
+            collide_modules(p, c);
+        }
+        (*p).age = (*p).age + sim.dt;
+    }
+    if ((*p).life > 0.0 && (*p).age >= (*p).life) {
+        (*p).life = 0.0;
+    }
+    if ((*p).life > 0.0) {
+        let floor_height = emitter_floor(e, (*p).pos);
+        if ((*p).pos.y < floor_height) {
+            particle_hit(*p, vec3f((*p).pos.x, floor_height, (*p).pos.z), vec3f(0.0, 1.0, 0.0));
+            (*p).life = 0.0;
+        }
+    }
+    if (sim.shade != 0u) {
+        (*p).color = vec3f(0.0);
+        if ((*p).life > 0.0 && shadow.debug_view == 0u) {
+            (*p).color = shade_modules(*p, e);
+        }
+    }
 }

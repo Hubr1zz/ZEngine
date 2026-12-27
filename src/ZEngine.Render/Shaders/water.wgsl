@@ -1,8 +1,9 @@
 // S5 shallow-water surface, a forward object (D32) over the lit and fogged image, after common.wgsl, scene_common.wgsl,
-// shade_fog.wgsl, water_common.wgsl. One quad per pair of neighbouring cell centres, height bed + depth (dry cells sink
+// cluster.wgsl, shade_light.wgsl, shade_fog.wgsl, water_common.wgsl. One quad per pair of neighbouring cell centres, height bed + depth (dry cells sink
 // under the bed and fade out at the shore). Premultiplied blend over hdr.fog: the bottom (already fogged by FogApply)
-// shows through exp(-absorb x path length), the rest is the water row of the palette at the sun's 受光位置 (D21), plus a
-// Fresnel reflection of the sky colour and a sun glint. The water fogs itself (D35, shade_fog.wgsl): its own color x the
+// shows through exp(-absorb x path length), the rest is the water row of the palette at the 受光位置 (D21) of the lights
+// of its cluster cell, each as on any surface (range, cone, cookie, shadow maps: shade_light.wgsl), plus a Fresnel
+// reflection of the sky colour and a glint of every light that is not a glow. The water fogs itself (D35, shade_fog.wgsl): its own color x the
 // capped transmittance plus the in-scatter x its opacity, so the fog over the bottom seen through it is not counted
 // twice. Writes depth (TAA and the particles see the surface) and the surface's motion vector (from last frame's depth),
 // blended by the same coverage.
@@ -15,6 +16,10 @@
 @group(1) @binding(4) var<storage, read> depth_prev: array<f32>;
 @group(1) @binding(5) var froxel_volume: texture_3d<f32>;
 @group(1) @binding(6) var froxel_sampler: sampler;
+@group(1) @binding(10) var<uniform> cluster: Cluster;
+@group(1) @binding(11) var<storage, read> cluster_cells: array<vec2u>;
+@group(1) @binding(12) var<storage, read> cluster_items: array<u32>;
+// water_rain.wgsl (bindings 8, 9) and water_fresnel and water_surroundings are appended: water_sky.wgsl, or water_reflection.wgsl (binding 7) with water.reflection on.
 
 struct VsOut {
     @builtin(position) clip: vec4f,
@@ -85,36 +90,64 @@ fn fs_water(v: VsOut) -> WaterOut {
     if (coverage <= 0.004) {
         discard;
     }
-    let n = normalize(v.normal);
+    let calm = normalize(v.normal);
+    var n = calm;
     let view = normalize(v.world - frame.camera_pos);
+    var tone = 0.0;
+    if (WATER_RAINED) {
+        let foot = sqrt(length(dpdx(v.world.xz)) * length(dpdy(v.world.xz)));
+        let drops = water_rain(v.world, foot, view);
+        n = normalize(calm / max(calm.y, 0.2) - vec3f(drops.slope.x, 0.0, drops.slope.y));
+        tone = drops.tone;
+    }
     let cos_v = clamp(dot(-view, n), 0.0, 1.0);
-    let fresnel = 0.02 + 0.98 * pow(1.0 - cos_v, 5.0);
+    let fresnel = water_fresnel(cos_v);
     // Path through the water down to the bed, from the vertical depth and the view slant.
     let path = v.depth / max(-view.y, 0.15);
     let transmit = exp(-path * water.absorb);
 
-    // 受光位置 of the water body: directional lights (N·L) plus the ambient floor, like lighting.wgsl without shadows.
+    // 受光位置 of the water body: the lights of the pixel's cluster cell (N·L x range, cone, cookie and shadow, as in
+    // lighting.wgsl) plus the ambient floor. The shadow is looked up at the calm surface: the rings of the rain tilt
+    // the light, they do not move the water into another shadow.
     var light = luminance(frame.ambient);
     var glint = 0.0;
     let reflected = reflect(view, n);
-    for (var l = 0u; l < frame.light_count; l = l + 1u) {
-        let source = lights[l];
-        if (source.kind != 0u) {
+    let view_depth = dot(v.world - frame.camera_pos, shadow.camera_forward);
+    let angle = frame_ign(v.clip.xy) * 2.0 * PI;
+    let rotation = vec2f(cos(angle), sin(angle));
+    let walk = lights_at(v.clip.xy, v.world);
+    for (var k = 0u; k < walk.count; k = k + 1u) {
+        let i = walked_light(walk, k);
+        let source = lights[i];
+        let reach = light_reach(source, v.world);
+        if (reach.atten <= 0.0) {
             continue;
         }
-        let w = luminance(source.color) * source.intensity * frame.exposure;
-        light = light + w * max(dot(n, -source.direction), 0.0);
-        glint = glint + w * frame.light_scale * pow(max(dot(reflected, -source.direction), 0.0), 400.0);
+        let w = luminance(source.color) * source.intensity * frame.exposure * reach.atten * cookie(i, source, v.world) * light_shadow(source, v.world, calm, view_depth, rotation);
+        light = light + w * max(dot(n, reach.l), 0.0);
+        // Not of a glow (size > 0): it stands for lit fog, a glint would show a lamp in the air.
+        if (source.size == 0.0) {
+            glint = glint + w * frame.light_scale * pow(max(dot(reflected, reach.l), 0.0), 400.0);
+        }
     }
     use_palette_at(v.world);
     let row = materials[water.material].palette_row;
-    let light_pos = 1.0 - exp(-light * frame.light_scale);
+    var light_pos = 1.0 - exp(-light * frame.light_scale);
+    if (WATER_RAINED) {
+        light_pos = saturate(light_pos + tone * 0.45);
+    }
     let body = oklab_gamut_clip(sample_palette(row, light_pos));
     let highlight = oklab_gamut_clip(sample_palette(row, 1.0));
 
     // Premultiplied: result = src + bottom x (1 - alpha), bottom weight = transmit x (1 - fresnel).
-    let rgb = body * (1.0 - transmit) * (1.0 - fresnel) + frame.clear_color * fresnel + highlight * min(glint, 4.0);
-    let alpha = 1.0 - transmit * (1.0 - fresnel);
+    let around = water_surroundings(v, n);
+    var rgb = body * (1.0 - transmit) * (1.0 - fresnel) + around * fresnel + highlight * min(glint, 4.0);
+    var alpha = 1.0 - transmit * (1.0 - fresnel);
+    if (WATER_RAINED) {
+        // The rings also show over clear water: the bright side adds sky, both sides hide some of the bed.
+        rgb += around * (fresnel * (water_ring_mirror(reflect(view, calm).y, reflected.y) * (1.0 + tone) - 1.0) + max(tone, 0.0) * 0.35);
+        alpha = saturate(alpha + abs(tone) * 0.45);
+    }
     let fogged = forward_fog(froxel_volume, froxel_sampler, v.clip.xy, v.world);
     var out: WaterOut;
     out.color = vec4f(rgb * fogged.transmittance + fogged.inscatter * alpha, alpha) * coverage;

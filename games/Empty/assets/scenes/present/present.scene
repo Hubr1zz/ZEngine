@@ -1,0 +1,104 @@
+# 表现通道的示例场景（docs/表现通道设计.md）：游戏在 EmptyGame.Present 里说的四件事各有一处。
+# 下雨：weather 上的 rain_cycle 让这里晴一阵、下一阵。声音：walker 歇完起步时叫一声（声音在 mix.params 里配，这个仓库没带）。
+# 压草推水：两只生物走过草地和浅水，不用游戏写代码。发射器开关：pipe_drip 上的 spout 让滴水一阵开、一阵关。
+# 打开：pwsh tools/editor.ps1 后选 Empty 和这个场景（编辑器自动用旁边的 present.params）；命令行试玩要带上
+# --game empty --params games/Empty/assets/scenes/present/present.params，否则没有调色板、草和雨的设置。
+# 地面是平的：生物踩 terrain，草长在同一高度的 heightfield 上（高一点，盖住 terrain 的网格）。
+
+entity.ground.transform.position = 0 0.02 0
+entity.ground.transform.rotation = 0 0 0
+entity.ground.transform.scale = 1 1 1
+entity.ground.grass.bend = 0.25
+entity.ground.grass.density_map = testbed/assets/pond/density.png
+entity.ground.grass.grid = 72
+entity.ground.grass.height_max = 0.7
+entity.ground.grass.height_min = 0.3
+entity.ground.grass.ring = 11
+entity.ground.grass.width = 0.09
+entity.ground.grass.wind = 1
+entity.ground.grass.wrap = 0.5
+entity.ground.heightfield.height_map = testbed/assets/pond/height.png
+entity.ground.heightfield.height_max = 0.01
+entity.ground.heightfield.height_min = 0
+entity.ground.heightfield.size = 48
+
+entity.hero.transform.position = 6.5 0 5
+entity.hero.transform.rotation = 0 0 0
+entity.hero.transform.scale = 1 1 1
+entity.hero.creature.order = 0
+entity.hero.creature.plan = games/Empty/assets/creatures/lizard.params
+entity.hero.player.pace = 1
+
+entity.pipe.transform.position = 2.5 2.3 -1
+entity.pipe.transform.rotation = 0 0 0
+entity.pipe.transform.scale = 1 1 1
+entity.pipe.box.material = metal
+entity.pipe.box.size = 3 0.14 0.14
+
+entity.pipe_drip.transform.position = 3.6 2.2 -1
+entity.pipe_drip.transform.rotation = 0 0 0
+entity.pipe_drip.transform.scale = 1 1 1
+entity.pipe_drip.emitter.brightness = 1
+entity.pipe_drip.emitter.end = 1 0 0
+entity.pipe_drip.emitter.radius = 0.5
+entity.pipe_drip.emitter.rate = 40
+entity.pipe_drip.emitter.shape = point
+entity.pipe_drip.emitter.size = 1 1 1
+entity.pipe_drip.emitter.type = testbed/assets/particles/drip.particle
+entity.pipe_drip.spout.off_seconds = 6
+entity.pipe_drip.spout.on_seconds = 4
+
+entity.pipe_post.transform.position = 1.1 1.15 -1
+entity.pipe_post.transform.rotation = 0 0 0
+entity.pipe_post.transform.scale = 1 1 1
+entity.pipe_post.box.material = metal
+entity.pipe_post.box.size = 0.14 2.3 0.14
+
+entity.pool.transform.position = 0 0.09 0
+entity.pool.transform.rotation = 0 0 0
+entity.pool.transform.scale = 1 1 1
+entity.pool.water.resolution = 128
+entity.pool.water.size = 12
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -36.910793 34.286877 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 0.96 0.88
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 1600
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.terrain.terrain.amplitude = 0
+entity.terrain.terrain.cell = 0.5
+entity.terrain.terrain.frequency = 0.4
+entity.terrain.terrain.octaves = 2
+entity.terrain.terrain.seed = 0
+entity.terrain.terrain.size = 40
+
+entity.view.transform.position = 2 3.2 11
+entity.view.transform.rotation = -16 6 0
+entity.view.transform.scale = 1 1 1
+entity.view.camera.default = 1
+
+entity.walker.transform.position = -1 0 4.5
+entity.walker.transform.rotation = 0 0 0
+entity.walker.transform.scale = 1 1 1
+entity.walker.creature.order = 1
+entity.walker.creature.plan = games/Empty/assets/creatures/lizard.params
+entity.walker.wander.pace = 0.6
+entity.walker.wander.pause = 2
+entity.walker.wander.radius = 6
+
+entity.weather.rain_cycle.amount = 0.7
+entity.weather.rain_cycle.dry_seconds = 120
+entity.weather.rain_cycle.rain_seconds = 60

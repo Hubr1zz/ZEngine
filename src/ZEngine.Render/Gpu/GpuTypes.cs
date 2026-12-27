@@ -117,7 +117,8 @@ public struct FrameUniforms
     /// <summary>0 = one palette everywhere (<see cref="RegionPalettes.Write"/>).</summary>
     public uint PaletteRegionCount;
     public uint PaletteBorderCount;
-    public uint PadPalette0;
+    /// <summary>Planar reflection: size of a pixel in pixels of the main picture, less 1; 0 in the main view.</summary>
+    public float ExtraPixel;
     public uint PadPalette1;
     public GpuPaletteRegions PaletteRegions;
     public GpuPaletteBorders PaletteBorders;
@@ -331,7 +332,7 @@ public struct GpuMeshMotion : IEquatable<GpuMeshMotion>
     public static bool operator !=(GpuMeshMotion a, GpuMeshMotion b) => !a.Equals(b);
 }
 
-/// <summary>WGSL <c>Material</c> (112 bytes).</summary>
+/// <summary>WGSL <c>Material</c> (128 bytes).</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct GpuMaterial
 {
@@ -350,10 +351,11 @@ public struct GpuMaterial
     public Vector3 EmissiveColor;
     public uint HasEmissiveColor;
     /// <summary>
-    /// Bit 0 (<see cref="FoliageFlag"/>) = foliage (alpha-tested card, vertex color = wind weight / phase / luminance, wrap
-    /// lighting); bit 1 (<see cref="LitFlag"/>) = D35 shading model lit; bit 2 (<see cref="SkyFlag"/>) = emissive of
+    /// Bit 0 (<see cref="FoliageFlag"/>) = foliage (alpha-tested card, vertex color = wind weight / phase / luminance,
+    /// foliage.translucency); bit 1 (<see cref="LitFlag"/>) = D35 shading model lit; bit 2 (<see cref="SkyFlag"/>) = emissive of
     /// kind sky (FogApply leaves it unfogged); bit 3 (<see cref="HatchFlag"/>) = pen strokes (hatch.wgsl);
-    /// bit 4 (<see cref="HatchAlongUFlag"/>) = they follow the u axis of the texture.
+    /// bit 4 (<see cref="HatchAlongUFlag"/>) = they follow the u axis of the texture;
+    /// bits 7 and 8 (<see cref="OutlineFoliageFlag"/>, <see cref="OutlineDecorFlag"/>) = contour lines of plants or props (outline.wgsl).
     /// </summary>
     public uint Flags;
     public const uint FoliageFlag = 1u;
@@ -361,9 +363,11 @@ public struct GpuMaterial
     public const uint SkyFlag = 4u;
     public const uint HatchFlag = 8u;
     public const uint HatchAlongUFlag = 16u;
+    public const uint OutlineFoliageFlag = 128u;
+    public const uint OutlineDecorFlag = 256u;
     /// <summary>Alpha cutoff of foliage cards (atlas A).</summary>
     public float AlphaCutoff;
-    /// <summary>Foliage wrap lighting: N·L remapped to (N·L + wrap) / (1 + wrap).</summary>
+    /// <summary>Wrap lighting (cards and grass, 0 on meshes): N·L remapped to (N·L + wrap) / (1 + wrap).</summary>
     public float Wrap;
     /// <summary>Foliage wind multiplier (scales wind.strength).</summary>
     public float Wind;
@@ -380,7 +384,14 @@ public struct GpuMaterial
     public float Roughness;
     /// <summary>Painted band highlight of rough metal (.materials brush_light, brush_light.wgsl), 0 = none; only with <see cref="LitFlag"/>.</summary>
     public float BrushLight;
-    private readonly Vector3 _pad;
+    /// <summary>Light through a thin sheet (.materials and .dressing transmission, transmission.wgsl), 0 = none.</summary>
+    public float Transmission;
+    /// <summary>Palette row that colors it; <see cref="NoRow"/> = the color of the lit side.</summary>
+    public uint TransmissionRow;
+    /// <summary>Thickest body it gets through (m).</summary>
+    public float TransmissionDepth;
+    /// <summary>WGSL NO_ROW.</summary>
+    public const uint NoRow = 0xFFFFFFFFu;
 }
 
 /// <summary>WGSL <c>Moisture</c> (moisture.wgsl, 80 bytes, uniform): where the moisture field lies (<see cref="MoistureData"/> or <see cref="MoistureWindow"/>).</summary>

@@ -20,6 +20,7 @@ public sealed class Options : RunOptions
         ZTestbed --derive-closed-palette <open.palette> --out-file <closed.palette>
         ZTestbed scenes check|format|import ...   (scene text tools; 'ZTestbed scenes' prints their usage)
         ZTestbed ids list|refs|rename|delete|check ...   (D17 id tools; 'ZTestbed ids' prints their usage)
+        ZTestbed assets check ...   (models, textures and sounds against the asset spec; 'ZTestbed assets' prints its usage)
         ZTestbed audio-demo [--wav <file.wav>]   (listening tour; tools/listen-audio.ps1)
         """;
 

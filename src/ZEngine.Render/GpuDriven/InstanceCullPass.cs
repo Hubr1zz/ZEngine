@@ -141,7 +141,7 @@ public sealed unsafe class InstanceCullPass(GpuDrivenResources resources) : IRen
         if (_hizGeneration != resources.HizGeneration)
             RebuildMarkGroup(context.Graph.Gpu);
         var groups = (uint)resources.Layout.GroupCount;
-        var pass = GpuHelpers.BeginComputePass(context.Encoder, "instance_cull"u8, resources.Spans?.Writes(GpuDrivenResources.SpanCull));
+        var pass = GpuHelpers.BeginComputePass(context.Encoder, "instance_cull"u8, resources.SpanWrites(context, GpuDrivenResources.SpanCull));
         WGPU.ComputePassEncoderSetPipeline(pass, _mark);
         WGPU.ComputePassEncoderSetBindGroup(pass, 0, _markGroup, 0, null);
         WGPU.ComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);

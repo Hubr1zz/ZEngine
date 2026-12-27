@@ -131,6 +131,22 @@ public sealed unsafe partial class Ui
         ImGuiP.DockBuilderDockWindow(window.Pointer, _dockNodes[(int)side]);
     }
 
+    /// <summary>For a panel a saved layout does not know yet: a tab next to one of the same side instead of a window over the picture.</summary>
+    private void DockBesideNeighbor(string id, UiDockSide side)
+    {
+        foreach (var (name, other) in _docked)
+        {
+            if (other != side || name == id)
+                continue;
+            UiText window = $"###{name}";
+            var neighbor = ImGuiP.FindWindowByName(window.Pointer);
+            if (neighbor.Handle == null || neighbor.DockId == 0)
+                continue;
+            ImGui.SetNextWindowDockID(neighbor.DockId, ImGuiCond.FirstUseEver);
+            return;
+        }
+    }
+
     private float Share(float points, float total) => Math.Clamp(Points(points) / MathF.Max(total, 1f), 0.1f, 0.4f);
 
     /// <summary>
@@ -140,9 +156,14 @@ public sealed unsafe partial class Ui
     /// <param name="picture">For a <see cref="Viewport"/>: no padding and no scrolling.</param>
     public UiScope DockPanel(string id, UiText title, ref bool open, UiDockSide side, bool picture = false)
     {
-        // A panel of an extension that arrives after the layout was built.
-        if (_docked.TryAdd(id, side) && _dockNodes[(int)side] != 0)
-            Dock(id, side);
+        if (_docked.TryAdd(id, side))
+        {
+            // A panel of an extension that arrives after the layout was built.
+            if (_dockNodes[(int)side] != 0)
+                Dock(id, side);
+            else if (!_layoutWanted)
+                DockBesideNeighbor(id, side);
+        }
         if (!open)
             return default;
         ImGui.SetNextWindowSize(new Vector2(Points(360f), Points(420f)), ImGuiCond.FirstUseEver);

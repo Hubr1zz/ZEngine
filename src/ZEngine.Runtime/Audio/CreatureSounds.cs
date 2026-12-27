@@ -1,11 +1,12 @@
-using ZEngine.Audio;
+using Roslyn.Utilities;
 using ZEngine.Simulation;
 
 namespace ZEngine.Runtime;
 
 /// <summary>
-/// Sound events of the creatures of a world, derived from its state after a tick (<see cref="CreatureEvents"/>). Only
-/// reads, so a world sounds or not without a difference to its state or hash.
+/// Events of the creatures of a world that the engine derives from its state after a tick (<see cref="CreatureEvents"/>),
+/// without the game: they go the same way as the game's own (<see cref="IPresentation.Event"/>). Only reads, so a world
+/// sounds or not without a difference to its state or hash.
 /// </summary>
 public static class CreatureSounds
 {
@@ -14,8 +15,9 @@ public static class CreatureSounds
 
     private const int MaxLimbs = 64;
 
-    /// <summary>Posts the events of the last tick; call once after every tick.</summary>
-    public static void Post(World world, AudioSystem audio)
+    /// <summary>Tells <paramref name="show"/> the events of the last tick; call once after every tick.</summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    public static void Post(World world, IPresentation show)
     {
         if (world.Get<CreatureField>() is not { } field)
             return;
@@ -28,7 +30,7 @@ public static class CreatureSounds
             foreach (var foot in events[..CreatureEvents.FootEvents(creature, events)])
             {
                 if (foot.Down)
-                    audio.Post(new SoundEvent(FootDown, world.Tick, i * MaxLimbs + foot.Limb, creature.Limbs.Limbs[foot.Limb].Grip));
+                    show.Event(FootDown, creature.Limbs.Limbs[foot.Limb].Grip, 1f, i * MaxLimbs + foot.Limb);
             }
         }
     }

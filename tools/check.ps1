@@ -1,7 +1,7 @@
 #requires -Version 7
 <#
 .SYNOPSIS
-  One-command check: build (warnings as errors, analyzers incl. D17 ids), id check against the trunk, tests (including Gpu),
+  One-command check: build (warnings as errors, analyzers incl. D17 ids), asset spec, id check against the trunk, tests (including Gpu),
   headless renders, replay determinism, pictures against the reference commit.
 .DESCRIPTION
   -Fast is for iterating, not for merging: it builds, then runs only the test projects that the files changed since the
@@ -11,7 +11,7 @@
   -Approved is for tools/gate.ps1: result.json then says whether the approval of that review page still holds.
   Everything that creates a GPU device runs inside the machine-wide lock of tools/gpu-lock.ps1.
 .OUTPUTS
-  Prints only failures; on success a single line "check: pass (Ns: time per step)", with a note when zaudio.dll is missing.
+  Prints only failures; on success a single line "check: pass (Ns: time per step)", with a note when zaudio.dll is missing or the Git LFS push hook is not installed.
   A failure line ends with the times too. <Out>/steps.txt has start, end and seconds of every step.
   Exit code: 0 pass, 1 a check failed, 2 needs human review (out/check/compare/review.html), 3 the check itself could not run (no GPU adapter, missing tools, a test run that hung, script error).
 .EXAMPLE
@@ -33,6 +33,25 @@ function Start-Step([string]$Name) {
     $now = Get-Date
     if ($steps.Count -gt 0 -and -not $steps[-1].End) { $steps[-1].End = $now }
     if ($Name) { $steps.Add([pscustomobject]@{ Name = $Name; Start = $now; End = $null }) }
+}
+
+# Files that Git LFS should have put in the checkout but which are still its ~130-byte pointer texts (models, sounds,
+# big pictures: .gitattributes). Empty when the repository does not use LFS, as the public copy.
+function Get-LfsPointerFiles([string]$Root) {
+    $attributes = Join-Path $Root '.gitattributes'
+    if (-not (Test-Path $attributes) -or -not (Select-String -Path $attributes -Pattern 'filter=lfs' -Quiet)) { return @() }
+    $tracked = @(git -C $Root -c "safe.directory=$($Root -replace '\\', '/')" lfs ls-files -n 2>$null)
+    if ($LASTEXITCODE -ne 0) { return @('git lfs is not installed (https://git-lfs.com), so the models, sounds and big pictures here are pointer texts') }
+    return @($tracked | Where-Object { $file = Join-Path $Root $_; (Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1024 -and [IO.File]::ReadAllText($file).StartsWith('version https://git-lfs') })
+}
+
+# True when the repository uses LFS and nothing would upload its files on a push (the hook of "git lfs install").
+function Test-LfsPushHookMissing([string]$Root) {
+    $attributes = Join-Path $Root '.gitattributes'
+    if (-not (Test-Path $attributes) -or -not (Select-String -Path $attributes -Pattern 'filter=lfs' -Quiet)) { return $false }
+    $hooks = git -C $Root -c "safe.directory=$($Root -replace '\\', '/')" rev-parse --path-format=absolute --git-path hooks
+    $hook = Join-Path $hooks 'pre-push'
+    return -not (Test-Path $hook) -or -not (Select-String -Path $hook -Pattern 'git lfs' -Quiet)
 }
 
 # "12.3s: build 4.0, index 1.2, ..." ('gpu wait' only when there was one); also writes <Out>/steps.txt.
@@ -121,6 +140,8 @@ try {
     Set-Location $root
     $Out = [IO.Path]::GetFullPath((Join-Path $root $Out))
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Stop-Check 3 'dotnet not found on PATH' }
+    $pointers = @(Get-LfsPointerFiles $root)
+    if ($pointers.Count -gt 0) { Stop-Check 3 "$($pointers.Count) file(s) are Git LFS pointers, not the real files: run 'git lfs pull' in this checkout" ($pointers | Select-Object -First 10) }
     $exe = Join-Path $root 'testbed/ZTestbed/bin/Debug/net10.0/ZTestbed.exe'
     $builtMarker = Join-Path $root 'out/check-built.txt' # written after a build of everything; its time says which sources are in it
 
@@ -156,6 +177,11 @@ try {
     Start-Step 'capabilities'
     $log = & (Join-Path $root 'tools/ZCapabilities/bin/Debug/net10.0/ZCapabilities.exe') --check 2>&1
     if ($LASTEXITCODE -ne 0) { Stop-Check 1 'capability list is stale; run tools/gen-capabilities.ps1' $log }
+
+    # 1d. checked-in assets against docs/素材规范.md; the findings of tools/asset-baseline.txt are known and do not count
+    Start-Step 'assets'
+    $log = & $exe assets check --baseline (Join-Path $root 'tools/asset-baseline.txt') 2>&1
+    if ($LASTEXITCODE -ne 0) { Stop-Check 1 'an asset breaks docs/素材规范.md, or tools/asset-baseline.txt lists a fixed finding (ZTestbed assets for usage)' $log }
 
     # 2. static id check (D17, docs/并行开发设计.md 4.4): ids gone since the base (merge-base with main/master, or -IdBase)
     #    must be in a rename record or reserved; every reference resolves. A failure here does not stop the later steps.
@@ -247,6 +273,8 @@ try {
 
     # Not a failure: zaudio.dll is built separately and not committed; the tests that mix real samples then skip themselves.
     $note = (Test-Path (Join-Path $root 'src/ZEngine.Audio/native/win-x64/zaudio.dll')) ? '' : '; zaudio.dll missing, miniaudio tests skipped (pwsh tools/build-audio.ps1)'
+    # Not a failure either, but a push without the hook would upload pointers and leave the files behind.
+    if (Test-LfsPushHookMissing $root) { $note += "; Git LFS push hook missing: run 'git lfs install --local' once before pushing" }
     Write-Host "check: pass ($(Get-StepTimes))$note"
     exit 0
 }

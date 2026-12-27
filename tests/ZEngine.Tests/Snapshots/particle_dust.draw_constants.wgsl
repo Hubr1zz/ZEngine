@@ -6,6 +6,10 @@
 // render: sprite light fade
 
 const SHAPE_STREAK: bool = false;
+const SHAPE_RING: bool = false;
+const SHAPE_RING_WIDTH: f32 = 0.0;
+const SHAPE_WAVE: bool = false;
+const SHAPE_WAVE_RINGS: f32 = 0.0;
 const SHAPE_STRETCH: f32 = 0.0;
 const SHAPE_MIN_PX: f32 = 1.0;
 const SHAPE_SOFT_DEPTH: f32 = 0.2;

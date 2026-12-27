@@ -6,12 +6,12 @@ using ZEngine.Simulation;
 namespace ZEngine.Streaming;
 
 /// <summary>
-/// The things of a streamed world that the game moves (<see cref="MovableComponent"/>, <see cref="IGame.MoveObjects"/>). They
+/// The things of a streamed world that the game moves (<see cref="MovableComponent"/>, <see cref="IPresentation.Object"/>). They
 /// are in no cell and in no bake: they are part of the picture from the start, few as they are, and near the camera the
 /// indirect light follows them (<see cref="GiWindow.Objects"/>). Per tick: <see cref="Begin"/>, <see cref="Set"/> for each,
 /// <see cref="End"/>; one that is not set stands where the scene text puts it. A steady frame allocates nothing.
 /// </summary>
-public sealed class WorldObjects : IObjectMoves
+public sealed class WorldObjects
 {
     private readonly record struct Pose(Vector3 Position, Quaternion Rotation);
 

@@ -23,6 +23,7 @@ struct VsOut {
     @location(3) @interpolate(flat) fade: f32,         // alt draw: coverage left in the fade band
     @location(4) clip_now: vec4f,
     @location(5) clip_prev: vec4f,
+    @location(6) world: vec3f,
 }
 
 struct GBufferOut {
@@ -88,6 +89,7 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, @builtin(instance_index) in
     out.fade = clamp((keep - seed_unit(inst.seed)) / max(grass.fade_width, 1e-4), 0.0, 1.0);
     out.clip_now = frame.view_proj_nojitter * vec4f(world, 1.0);
     out.clip_prev = frame.prev_view_proj * vec4f(world_prev, 1.0);
+    out.world = world;
     return out;
 }
 
@@ -98,9 +100,13 @@ fn clip_uv(clip: vec4f) -> vec2f {
 
 fn gbuffer(v: VsOut) -> GBufferOut {
     let mat = materials[v.material.x];
+    let side = foliage_side(v.world);
     var out: GBufferOut;
     let weight = u32(round(clamp(mat.secondary_weight * f32(v.material.y) / 255.0, 0.0, 1.0) * 255.0));
     out.material = vec4u(mat.palette_row, mat.secondary_row, weight, v.material.x & MATERIAL_INDEX_MASK);
+    if (mat.transmission > 0.0) {
+        out.material = out.material | vec4u(brush_axis_pack(side), 0u, 0u);
+    }
     out.albedo = vec4f(vec3f(v.shade.x), 1.0);
     out.normal = vec4f(normalize(v.normal), v.shade.y);
     out.motion = vec2f(4.0);

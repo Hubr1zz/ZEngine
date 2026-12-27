@@ -1,0 +1,40 @@
+# 素材规范里由 `ZTestbed assets check` 检查的数值（docs/素材规范.md）。
+# 数值都是作者 2026-12-25、12-26 定的。改这里就改了检查，文档里的表跟着改。
+
+# 每米像素：贴了颜色图的表面，按面积取中位数。三档 256 / 512 / 1024，各放宽四分之一。
+texel.min = 192
+texel.max = 1280
+
+# 贴图最长边，以及两条边必须是它的整数倍（块压缩 BC7 要 4）。
+texture.side_max = 4096
+texture.side_multiple = 4
+
+# 名字在这里的目录下，单独的 .png 才算贴图；别处的可能是高度图或遮罩，尺寸自有道理。
+texture.folders = textures dressing
+
+# 一个模型最细一级的三角形上限。
+triangles.max = 30000
+
+# 分档（节点名 X_LOD0、X_LOD1……）：到多少三角形要有几档，写成 三角形数:档数，最细一档算一档。
+lod.levels = 300:2 2000:3 10000:4
+
+# 整关一个文件的历史例外：不查三角形上限和材质名，不要求分档。新关卡按构件拼，不往这里加。
+level.files = a2_shaft.glb
+
+# 原点最多可以在模型包围盒外多远（米）。
+origin.margin = 0.05
+
+# 声音文件：.flac，采样率、位深。
+audio.sample_rate = 48000
+audio.bits = 16
+
+# 声道数：有位置的声音（.sound 的 attenuation 不是 none）用单声道，没有位置的（底噪、雨）用双声道。
+audio.channels_placed = 1
+audio.channels_ambient = 2
+
+# 循环声最短多少秒：有位置的（机器、水流）和没有位置的（底噪）。
+audio.loop_seconds_placed = 6
+audio.loop_seconds_ambient = 12
+
+# 不检查的目录名（缩略图是从素材拍出来的图，不是素材）。
+skip.folders = thumbs

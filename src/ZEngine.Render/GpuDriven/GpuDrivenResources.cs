@@ -10,7 +10,7 @@ namespace ZEngine.Render;
 /// frame. <see cref="Prepare"/> fills the per-frame uniforms on the CPU without allocating; nothing is read back except
 /// the optional bench statistics (<see cref="CollectStats"/>), which never feed the simulation (D10).
 /// </summary>
-public sealed unsafe class GpuDrivenResources : IDisposable
+public sealed unsafe partial class GpuDrivenResources : IDisposable
 {
     /// <summary>Span names of <see cref="Spans"/>, in index order.</summary>
     public static readonly string[] SpanNames = ["cull", "cards", "hiz", "grass_sim", "grass", "water_sim", "water", "mesh_cull", "mesh_late"];

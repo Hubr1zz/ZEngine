@@ -234,6 +234,36 @@ if ('reopen' -like $Only -and (Test-Path $scene)) {
     Test-That ($difference -lt 3) "reopen: the picture is the same (mean difference $($difference.ToString('F2')) of 255)"
 }
 
+# The decor library: opened from the menu, a model dragged into the view, nothing allocated while it lies open.
+$decorModel = 'assets/decor/models/rubble/rubble_c.glb'
+if ('decor' -like $Only -and -not (Test-Path (Join-Path $root $decorModel))) {
+    Write-Host "verify-editor: decor skipped ($decorModel is not in this checkout: a copy of the engine without the decor library)"
+}
+elseif ('decor' -like $Only) {
+    $item = "decor.$decorModel"
+    $log = Invoke-Scenario 'decor' @"
+1s   click scenes.new
+0.5s text  decor
+0.3s click name.ok
+0.5s click menu.window
+0.3s click window.decor
+0.3s click menu.window
+0.3s click window.decor
+0.5s click decor.folder.rubble
+0.5s move  $item
+5    press $item
+5    move  viewport@0,0
+5    move  viewport@0,80
+10   release viewport@0,80
+1.5s alloc 60
+1s   shot  01-library.png
+0    key   Ctrl+S
+0.5s quit  now
+"@ @('--game', 'empty', '--content', "$Out/content-decor", '--size', '1600x900')
+    Test-NoAllocation $log 1 'decor'
+    Test-That ((Get-Content (Join-Path $Out 'content-decor/scenes/decor.scene') -Raw) -match 'model\.source = assets/decor/models/rubble/rubble_c\.glb') 'decor: the model dragged from the library is in the scene'
+}
+
 # 3. Prefabs: edited alone (breadcrumbs), renamed, a part removed and an override taken back in one instance.
 if ('prefab' -like $Only) {
     $folder = Join-Path $Out 'content-prefab'
@@ -254,7 +284,7 @@ $(Drop 'item:room' 'viewport@0,80')
 0    click crumbs.0
 1s   shot  03-both-follow.png
 0    key   Ctrl+S
-$(Find-Asset 'room')
+$(Find-Asset 'room.prefab')
 0.3s rclick asset.$asset/content-prefab/prefabs/room.prefab
 0.5s click asset.rename
 0.5s text  shed

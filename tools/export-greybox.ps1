@@ -3,8 +3,8 @@
 .SYNOPSIS
   Exports testbed/greybox/a2_shaft.blend to testbed/assets/a2_shaft.glb (lights + cameras, modifiers applied).
 .DESCRIPTION
-  The .blend is only read, never saved. Blender is searched in: -Blender, $env:BLENDER_EXE, PATH,
-  C:\Program Files\Blender Foundation\*\blender.exe, D:\Blender\blender.exe (path used by build_a2_shaft.py).
+  The .blend is only read, never saved. Blender is searched in: -Blender, then the places of tools/blender.ps1
+  ($env:BLENDER_EXE, PATH, the usual install folders).
   Without Blender, downloads the Khronos LightsPunctualLamp sample (glTF-Binary) to testbed/assets/ instead.
 #>
 param([string]$Blender)
@@ -15,19 +15,8 @@ $blend = Join-Path $root 'testbed/greybox/a2_shaft.blend'
 $output = Join-Path $assets 'a2_shaft.glb'
 New-Item -ItemType Directory -Force $assets | Out-Null
 
-function Find-Blender {
-    $candidates = @($Blender, $env:BLENDER_EXE)
-    # Only real executables on PATH (a stale blender.cmd shim would fail).
-    $candidates += Get-Command blender -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -like '*.exe' } | ForEach-Object Source
-    $candidates += Get-ChildItem 'C:\Program Files\Blender Foundation\*\blender.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object FullName
-    $candidates += 'D:\Blender\blender.exe'
-    foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path $candidate)) { return $candidate }
-    }
-    return $null
-}
-
-$exe = Find-Blender
+. "$PSScriptRoot/blender.ps1"
+$exe = Find-Blender $Blender
 if (-not $exe) {
     $url = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/LightsPunctualLamp/glTF-Binary/LightsPunctualLamp.glb'
     $fallback = Join-Path $assets 'LightsPunctualLamp.glb'

@@ -63,7 +63,7 @@ struct Frame {
     post: vec4f,                      // x vignette strength (after post zones), y post.vignette_inner, z post.vignette_outer, w post.dither
     palette_region_count: u32,        // 0 = one palette (slot 0) everywhere
     palette_border_count: u32,
-    _pad_palette0: u32,
+    extra_pixel: f32,                 // planar reflection: size of a pixel in pixels of the main picture, less 1 (0 = main view)
     _pad_palette1: u32,
     palette_regions: array<PaletteRegion, MAX_PALETTE_REGIONS>,
     palette_borders: array<PaletteBorder, MAX_PALETTE_BORDERS>,
@@ -88,9 +88,9 @@ struct Material {
     ao_small: f32,            // D22 小尺度 AO 强度 (.materials ao_small, default 1): scales ao.strength
     emissive_color: vec3f,    // linear color of emissive surfaces (.materials emissive_color)
     has_emissive_color: u32,  // 0 = emissive surfaces keep base color x texture (no .materials file)
-    flags: u32,               // bit 0 FOLIAGE_FLAG: alpha-tested card (dressing), wind, wrap lighting; bit 1 LIT_FLAG; bit 2 SKY_FLAG
+    flags: u32,               // bit 0 FOLIAGE_FLAG: alpha-tested card (dressing), wind, foliage.translucency; bit 1 LIT_FLAG; bit 2 SKY_FLAG
     alpha_cutoff: f32,        // foliage: atlas alpha cutoff
-    wrap: f32,                // foliage: N·L -> (N·L + wrap) / (1 + wrap)
+    wrap: f32,                // N·L -> (N·L + wrap) / (1 + wrap)
     wind: f32,                // foliage: multiplier of wind.strength
     weather: vec4f,           // layer 2 material mask amounts: x moss, y streak, z dust, w crevice grime
     wetness: f32,             // D23 wet surface 0..1 (.materials wetness): darker 受光位置 + main light sheen (wetness.wgsl)
@@ -98,9 +98,9 @@ struct Material {
     specular: f32,            // D33 highlight strength (.materials specular, default 0 = none; lit only, specular.wgsl)
     roughness: f32,           // D33 size of the highlight, 0.1..1 (.materials roughness)
     brush_light: f32,         // painted band highlight of rough metal (.materials brush_light, default 0 = none; lit only, brush_light.wgsl)
-    _pad_b0: f32,
-    _pad_b1: f32,
-    _pad_b2: f32,
+    transmission: f32,        // light through a thin sheet (transmission.wgsl), 0 = none
+    transmission_row: u32,    // palette row that colors it, 0xFFFFFFFF = as the lit side
+    transmission_depth: f32,  // thickest body it gets through (m)
 }
 
 const FOLIAGE_FLAG: u32 = 1u;
@@ -113,6 +113,10 @@ const SKY_FLAG: u32 = 4u;
 const HATCH_FLAG: u32 = 8u;
 // material.<name>.hatch_along = u: the strokes follow the u axis of the texture instead of v.
 const HATCH_ALONG_U_FLAG: u32 = 16u;
+// Contour lines with the values of plants (outline.foliage.*: foliage, material.<name>.outline = foliage) or props
+// (outline.decor.*: material.<name>.outline = decor); neither = outline.building.*. Bits 5 and 6 are left to D34.
+const OUTLINE_FOLIAGE_FLAG: u32 = 128u;
+const OUTLINE_DECOR_FLAG: u32 = 256u;
 
 // Mesh instance slot (GpuMeshInstance, 64 bytes): rows 0..2 of the affine world transform (column-vector form:
 // world = (dot(row0, p), dot(row1, p), dot(row2, p)) for p = (x, y, z, 1)), base color, material index.
@@ -162,7 +166,8 @@ fn tent9(t: texture_2d<f32>, s: sampler, uv: vec2f) -> vec3f {
 }
 
 // Axis across the brush strokes of a material with brush_light, in the high bytes of gbuffer.material rg (octahedral, 8 bits
-// each). Free there: the pen strokes (hatch.wgsl) that use them are drawn on palette materials only.
+// each). Free there: the pen strokes (hatch.wgsl) that use them are drawn on palette materials only. Cards and grass, which have
+// neither, keep the side the camera sees there (foliage_side) when their material has transmission.
 fn brush_axis_pack(axis: vec3f) -> vec2u {
     let v = axis / (abs(axis.x) + abs(axis.y) + abs(axis.z));
     let folded = (vec2f(1.0) - abs(v.yx)) * select(vec2f(-1.0), vec2f(1.0), v.xy >= vec2f(0.0));

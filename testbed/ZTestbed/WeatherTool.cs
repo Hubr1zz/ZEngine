@@ -37,11 +37,15 @@ internal sealed class WeatherTool
     {
         var panel = _tools.Weather;
         panel.Available = renderer.RainMap != null || _settings.Atmosphere != null;
+        panel.StormStart = _settings.Rain.Storm.Start;
+        UpdateSplashes(renderer);
         renderer.SetAtmosphereWeights(_tools.AtmosphereWeights);
         panel.ShowProfiles(_settings.Atmosphere, renderer.Atmosphere.Weights);
         if (play != _play)
         {
             _play = play;
+            // A new run starts with the game's own rain.
+            panel.IsOverriding = false;
             if (play != null)
                 panel.IsDayHeld = play.IsDayHeld;
             else
@@ -55,17 +59,51 @@ internal sealed class WeatherTool
             WriteBack(rain);
     }
 
+    /// <summary>Only how the rain looks, so also in play an edit of the parameter file and not in the replay.</summary>
+    private void UpdateSplashes(Renderer renderer)
+    {
+        var panel = _tools.Weather;
+        var rain = _settings.Rain;
+        var (ground, water) = panel.TakeSplashes();
+        EditSplash("rain.splash_ground", ground);
+        EditSplash("rain.splash_water", water);
+        var isFalling = renderer.HasFallingRain;
+        panel.SplashGround = isFalling ? rain.SplashGround : null;
+        panel.SplashWater = isFalling && renderer.HasWater ? rain.SplashWater : null;
+    }
+
+    private void EditSplash(string key, Vector2? splash)
+    {
+        if (splash is not { } value)
+            return;
+        var isEdited = _tools.EditParam(key, FormattableString.Invariant($"{value.X:0.##} {value.Y:0.##}"));
+        _tools.Weather.Problem = isEdited ? "" : $"这个场景的 .params 里没有 {key}，加上一行 {key} = 1 1 才能调";
+    }
+
     private RainState UpdateRain(PlaySession? play, double seconds)
     {
         var panel = _tools.Weather;
         panel.Recording = play is { HasWeather: true };
+        panel.GameTarget = null;
         if (play is { HasWeather: true })
         {
-            play.RainTarget = panel.Target;
+            panel.GameTarget = play.GameRain;
+            play.RainOverride = Override(panel);
             return play.Weather;
         }
         _preview.Step(panel.Target, (float)Math.Min(seconds, 0.1), _rates);
         return new RainState(_preview.Rain, _preview.Surface, _preview.Puddle, _preview.DrySecondsElapsed);
+    }
+
+    // The game decides the rain: the panel only overrides once the person moved it, until 交还游戏. A game that does not
+    // decide has the panel as its only source, as before (no rain is then "no override", the same thing).
+    private static float? Override(WeatherPanel panel)
+    {
+        if (panel.GameTarget != null)
+            return panel.IsOverriding ? panel.Target : null;
+        if (panel.Target > 0f)
+            return panel.Target;
+        return null;
     }
 
     private void UpdateDay(Renderer renderer, PlaySession? play)

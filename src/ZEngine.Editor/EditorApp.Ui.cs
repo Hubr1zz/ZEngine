@@ -5,7 +5,7 @@ namespace ZEngine.Editor;
 
 public sealed partial class EditorApp
 {
-    private static readonly (string Id, string Title)[] _ownPanels = [(HierarchyPanel.Id, "层级"), (InspectorPanel.Id, "检视"), (AssetPanel.Id, "资产")];
+    private static readonly (string Id, string Title)[] _ownPanels = [(HierarchyPanel.Id, "层级"), (InspectorPanel.Id, "检视"), (AssetPanel.Id, "资产"), (DecorPanel.Id, "素材库")];
 
     private float _toolsWidth;
     private string? _toFront;
@@ -44,6 +44,9 @@ public sealed partial class EditorApp
         open = _local.IsOpen(AssetPanel.Id);
         _assetPanel.Draw(ui, ref open);
         _local.SetOpen(AssetPanel.Id, open);
+        open = _local.IsOpen(DecorPanel.Id);
+        _decorPanel.Draw(ui, ref open);
+        _local.SetOpen(DecorPanel.Id, open);
         if (Document.World != null)
         {
             open = _local.IsOpen(RegionPanel.Id);
@@ -54,14 +57,12 @@ public sealed partial class EditorApp
         {
             open = _local.IsOpen(panel.Id);
             DrawExtension(ui, panel, ref open);
-            // Opened from the menu: a tab behind another would look like nothing happened.
-            if (_toFront == panel.Id)
-            {
-                ui.FocusPanel(panel.Id);
-                _toFront = null;
-            }
             _local.SetOpen(panel.Id, open);
         }
+        // Opened from the menu: a tab behind another would look like nothing happened.
+        if (_toFront != null)
+            ui.FocusPanel(_toFront);
+        _toFront = null;
     }
 
     private void DrawExtension(Ui ui, EditorExtensions.Panel panel, ref bool open)

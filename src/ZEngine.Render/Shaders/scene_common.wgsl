@@ -461,6 +461,19 @@ fn project(view_proj: mat4x4f, p: vec3f) -> vec3f {
     return vec3f(uv, max(ndc.z, 0.0));
 }
 
+// The cascade of a point: the one of its depth or, for what only a mirrored view sees beside or above the main frustum, the
+// first larger one whose map reaches it. In the main view that is always the one of its depth. cascade_count = none.
+fn cascade_at(p: vec3f, view_depth: f32) -> u32 {
+    var c = cascade_index(view_depth);
+    while (c < shadow.cascade_count) {
+        if (project(shadow.cascade_view_proj[c], p).z >= 0.0) {
+            break;
+        }
+        c = c + 1u;
+    }
+    return c;
+}
+
 fn cascade_index(view_depth: f32) -> u32 {
     for (var c = 0u; c < shadow.cascade_count; c = c + 1u) {
         if (view_depth < shadow.cascade_far[c]) {

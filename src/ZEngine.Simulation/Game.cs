@@ -27,6 +27,13 @@ public interface IGame
     /// </summary>
     string AssetRoot { get; }
 
+    /// <summary>
+    /// Folders of content the game shares with others (a library of models), relative to the content root. Its scenes may
+    /// name files in them besides its own <see cref="AssetRoot"/>; a published game carries the ones they name
+    /// (<c>tools/publish-game.ps1</c>). A folder that is not there is skipped.
+    /// </summary>
+    IReadOnlyList<string> SharedContent => [];
+
     /// <summary>Scene name → repository-relative <c>.scene</c> file.</summary>
     IReadOnlyDictionary<string, string> Scenes { get; }
 
@@ -46,6 +53,13 @@ public interface IGame
     /// nodes of the <see cref="OffscreenGraph"/> (<see cref="CreatureSetup.FromScene"/>). Hosts call this one.
     /// </summary>
     World CreateSceneWorld(ComposedScene scene, WorldFile? world, ulong seed, int tickRate, Func<string, ParamFile> load) => CreateSceneWorld(scene, seed, tickRate, load);
+
+    /// <summary>
+    /// Whether <paramref name="scene"/> has something of this game's that its world is built from although it has no
+    /// creature (a component the game turns into a module): the host then plays it in <see cref="CreateSceneWorld(ComposedScene, WorldFile?, ulong, int, Func{string, ParamFile})"/>'s
+    /// world instead of <see cref="CreateWorld"/>'s. Scenes with creatures always are.
+    /// </summary>
+    bool BuildsWorldFrom(ComposedScene scene) => false;
 
     /// <summary>
     /// The actions the player's devices drive, bound to keys, mouse and gamepad by <see cref="InputMap"/>. They may differ
@@ -84,18 +98,14 @@ public interface IGame
     Vector3? Marker(World world) => null;
 
     /// <summary>
-    /// Tells the picture which lamps of a streamed world are not as its scene text says: moved, dimmed, off. Asked once per
-    /// frame; a lamp not set now is as in the text again. Presentation only: compute it from the world's state.
+    /// The one way from the game to what people see and hear (docs/表现通道设计.md): asked after every tick, and again without a
+    /// tick when the picture is new (then its events are dropped). Tell <paramref name="show"/> what happened in the tick
+    /// (<see cref="IPresentation.Event"/>) and what is not as the scene text says right now (lamps, movable things, emitters). Output
+    /// only: compute everything from the world's state, change nothing in it and leave its random numbers alone, so a replay
+    /// shows and sounds the same and a headless run, which never asks, ends with the same hash. It runs every tick: allocate
+    /// nothing (mark the implementation <c>[PerformanceSensitive]</c>, use constant ids).
     /// </summary>
-    void ChangeLights(World world, ILightChanges lights)
-    {
-    }
-
-    /// <summary>
-    /// Tells the picture where the movable things of a streamed world are (entities with <c>movable</c>). Asked after every
-    /// tick; one not set then stands where its scene text puts it. Presentation only: compute it from the world's state.
-    /// </summary>
-    void MoveObjects(World world, IObjectMoves objects)
+    void Present(World world, IPresentation show)
     {
     }
 
@@ -103,7 +113,49 @@ public interface IGame
     bool Reload(World world, string path, ParamFile file) => false;
 }
 
-/// <summary>What the game has made of a lamp (<see cref="IGame.ChangeLights"/>).</summary>
+/// <summary>
+/// Takes what a game shows of a tick (<see cref="IGame.Present"/>, docs/表现通道设计.md). Two kinds: an event happened in the
+/// tick that just ran and is gone with it; a level (lamp, movable thing, emitter) says how something is now, and one not told in
+/// a call is as the scene text says again. Nothing can be read back.
+/// </summary>
+public interface IPresentation
+{
+    /// <summary>
+    /// Something happened in the tick: the game only names it, the texts decide what it sounds like
+    /// (<c>audio.event.&lt;id&gt; = &lt;sound&gt;</c> in <c>audio/mix.params</c>; an event without a sound is silent and reported once).
+    /// Derive it from state that is true for exactly one tick, e.g. a counter of ticks since it happened being 0
+    /// (<see cref="World.Tick"/> is already one further here than it was inside the modules' step).
+    /// </summary>
+    /// <param name="id">Declared with <c>[Id]</c>, e.g. <c>empty.creature.call</c>.</param>
+    /// <param name="strength">0..1, times the volume of the sound.</param>
+    /// <param name="source">Tells apart what makes the same event in one tick (index of the creature); with the tick it seeds the sound's random volume and pitch.</param>
+    void Event(string id, Vector3 position, float strength = 1f, int source = 0);
+
+    /// <summary>A lamp of a streamed world that is not as its scene text says: moved, dimmed, off.</summary>
+    /// <param name="entity">Id of the entity with the light, e.g. <c>entity.hall_lamp</c>. A light that is not in the world is reported once and ignored.</param>
+    void Light(string entity, in LightChange change);
+
+    /// <summary>Where a movable thing of a streamed world is (an entity with <c>movable</c>).</summary>
+    /// <param name="entity">Id of the entity, e.g. <c>entity.lift</c>. One that is not in the world or not movable is reported once and ignored.</param>
+    /// <param name="isJump">It did not travel here since the last tick (respawn, cut).</param>
+    void Object(string entity, Vector3 position, Quaternion rotation, bool isJump = false);
+
+    /// <summary>A particle emitter of the scene that does not spawn as its text says: less, or not at all.</summary>
+    /// <param name="entity">Id of the entity with the <c>emitter</c>, e.g. <c>entity.pipe_drip</c>. One the picture does not have is reported once and ignored.</param>
+    void Emitter(string entity, in EmitterChange change);
+}
+
+/// <summary>What the game has made of a particle emitter (<see cref="IPresentation.Emitter"/>).</summary>
+public readonly record struct EmitterChange()
+{
+    /// <summary>
+    /// 0..1: the share of the particles its rate schedules that are spawned; 0 = off. Those in the air live on to their end.
+    /// A type all of whose emitters are off costs nothing once its last particles are gone.
+    /// </summary>
+    public float Share { get; init; } = 1f;
+}
+
+/// <summary>What the game has made of a lamp (<see cref="IPresentation.Light"/>).</summary>
 public readonly record struct LightChange()
 {
     /// <summary>Where it is; null = where the scene text puts it.</summary>
@@ -114,21 +166,6 @@ public readonly record struct LightChange()
 
     /// <summary>Times its intensity in the text; 0 = off.</summary>
     public float Brightness { get; init; } = 1f;
-}
-
-/// <summary>Takes the places of the moved things after a tick.</summary>
-public interface IObjectMoves
-{
-    /// <param name="entity">Id of the entity, e.g. <c>entity.lift</c>. One that is not in the world or not movable is reported once and ignored.</param>
-    /// <param name="isJump">It did not travel here since the last tick (respawn, cut).</param>
-    void Set(string entity, Vector3 position, Quaternion rotation, bool isJump = false);
-}
-
-/// <summary>Takes the changed lamps of a frame.</summary>
-public interface ILightChanges
-{
-    /// <param name="entity">Id of the entity with the light, e.g. <c>entity.hall_lamp</c>. A light that is not in the world is reported once and ignored.</param>
-    void Set(string entity, in LightChange change);
 }
 
 /// <summary>

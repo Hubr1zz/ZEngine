@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using ZEngine.Core;
+using ZEngine.Core.Scenes;
 using ZEngine.Platform;
 using ZEngine.Render;
 using ZEngine.Simulation;
@@ -23,6 +24,9 @@ public static class WindowRun
     /// <param name="content">The loaded scene and what belongs to it; <see cref="RunContent.Finish"/> was called.</param>
     /// <param name="initialCamera">Where the free camera starts (<see cref="RunContent.ResolveCamera"/>).</param>
     /// <param name="title">Name of the program in the window title.</param>
+    // A scene with creatures is played with their view or not from its text at all: they would walk about unseen.
+    private static bool HasNoCreatures(ComposedScene? source) => source != null && !source.Each<CreatureComponent>().Any();
+
     public static int Run(RunOptions options, RunContent content, CameraPose initialCamera, string title, WindowShell? shell = null)
     {
         var scene = content.Scene;
@@ -46,7 +50,7 @@ public static class WindowRun
         if (options.Play || creatures != null)
         {
             ReplayScene? source = scene.Source == null ? null : host.Stamp(stream?.Reference ?? ContentPaths.Reference(scene.Source.Files[0].Path, root), scene.Source, stream?.Content.File);
-            session = new PlaySession(options, scene, paramsPath, root, creatures, game, source, stream);
+            session = new PlaySession(options, scene, paramsPath, root, creatures, game, source, stream, HasNoCreatures(scene.Source) ? scene.Source : null, stream?.Content.File);
         }
         if (session != null)
             window.OpenGamepads(Console.Out);
@@ -69,7 +73,7 @@ public static class WindowRun
                 sceneWatcher.Reloaded = next => audio.Show(next, walls, streamed);
         }
         if (audio != null && session != null)
-            session.Ticked = audio.AfterTick;
+            session.Presentation.Audio = audio.System;
         // Scripted and fixed-length runs must not depend on this computer, and keep the fixed render clock so their pictures repeat.
         var automated = shell is { Automated: true } || options.Frames > 0;
         using var menu = session == null ? null : new GameMenu(window, gpu, target.Format, game, root, options, automated, session.PlayerInput.Actions, audio?.System, UiReloaded);

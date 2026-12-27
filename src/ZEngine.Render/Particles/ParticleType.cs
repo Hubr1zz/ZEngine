@@ -61,12 +61,21 @@ public sealed class ParticleType
     public const string CustomPrefix = "wgsl:";
     /// <summary>Palette row value meaning "the atmosphere rows of the fog, one per light component".</summary>
     public const string AtmosphereRow = "atmosphere";
+    /// <summary>The render module of a ripple that lies on a surface.</summary>
+    public const string Ring = "ring";
+    /// <summary>The render module of the rings a drop sends out on water: lighter and darker, no light of its own.</summary>
+    public const string Wave = "wave";
+    /// <summary>Key of the types that spawn where a particle hits a surface: <c>hit = splash ripple</c>, <c>hit.splash.count = 3</c>.</summary>
+    public const string HitKey = "hit";
+    /// <summary>Most particles of one type per hit.</summary>
+    public const int MaxHitCount = 16;
 
-    private ParticleType(string name, string source, IReadOnlyDictionary<ParticleStage, IReadOnlyList<ParticleModule>> stages)
+    private ParticleType(string name, string source, IReadOnlyDictionary<ParticleStage, IReadOnlyList<ParticleModule>> stages, IReadOnlyList<ParticleHit> hits)
     {
         Name = name;
         Source = source;
         Stages = stages;
+        Hits = hits;
     }
 
     /// <summary>Type name = file name without extension; emitters reference it (particle.emitter.&lt;name&gt;.type).</summary>
@@ -77,6 +86,9 @@ public sealed class ParticleType
 
     public IReadOnlyDictionary<ParticleStage, IReadOnlyList<ParticleModule>> Stages { get; }
 
+    /// <summary>What spawns where a particle of this type hits a surface (docs/粒子系统.md 2.4).</summary>
+    public IReadOnlyList<ParticleHit> Hits { get; }
+
     public IReadOnlyList<ParticleModule> Modules(ParticleStage stage) => Stages[stage];
 
     public ParticleModule? Find(ParticleStage stage, string name) => Stages[stage].FirstOrDefault(m => m.Name == name);
@@ -84,14 +96,33 @@ public sealed class ParticleType
     /// <summary>Upper bound of a particle's lifetime (spawn.lifetime.max, else 1 s): sizes the emitter pools.</summary>
     public float MaxLifetime => Find(ParticleStage.Spawn, "lifetime")?.Param("max").Float ?? ParticleModules.DefaultLifetime;
 
-    /// <summary>The palette row parameter of render.light (a row name or <see cref="AtmosphereRow"/>).</summary>
-    public string LightRow => Find(ParticleStage.Render, "light")!.Param("row").Text;
+    /// <summary>The palette row parameter of render.light (a row name or <see cref="AtmosphereRow"/>, also for a <see cref="Wave"/>, which has no light module).</summary>
+    public string LightRow => Find(ParticleStage.Render, "light")?.Param("row").Text ?? AtmosphereRow;
 
-    /// <summary>Loads <paramref name="path"/>; custom WGSL modules are read from the same folder.</summary>
+    public bool IsWave => Find(ParticleStage.Render, Wave) != null;
+
+    /// <summary>Lies still on the surface it spawned on.</summary>
+    public bool IsFlat => IsWave || Find(ParticleStage.Render, Ring) != null;
+
+    /// <summary>Loads <paramref name="path"/>; custom WGSL modules and the types of the hit list are read from the same folder.</summary>
     public static ParticleType Load(string path)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        return Parse(Path.GetFileNameWithoutExtension(path), File.ReadAllText(path), Path.GetFileName(path), name => ReadCustom(directory, name));
+        return Load(path, name => LoadHit(directory, name));
+    }
+
+    private static ParticleType Load(string path, Func<string, ParticleType?>? hitType)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        return Parse(Path.GetFileNameWithoutExtension(path), File.ReadAllText(path), Path.GetFileName(path), name => ReadCustom(directory, name), hitType);
+    }
+
+    private static ParticleType? LoadHit(string directory, string name)
+    {
+        var path = Path.Combine(directory, name + Extension);
+        if (!File.Exists(path))
+            return null;
+        return Load(path, null);
     }
 
     private static string? ReadCustom(string directory, string name)
@@ -103,10 +134,11 @@ public sealed class ParticleType
     }
 
     /// <summary>
-    /// Strict parse. <paramref name="customSource"/> returns the WGSL source of a custom module by name (null = missing).
+    /// Strict parse. <paramref name="customSource"/> returns the WGSL source of a custom module by name (null = missing),
+    /// <paramref name="hitType"/> a type of the hit list (null = missing; without the function the type may not have a list).
     /// Throws <see cref="FormatException"/> naming <paramref name="source"/> and the key.
     /// </summary>
-    public static ParticleType Parse(string name, string text, string source, Func<string, string?> customSource)
+    public static ParticleType Parse(string name, string text, string source, Func<string, string?> customSource, Func<string, ParticleType?>? hitType = null)
     {
         if (!ParamFile.TryParse(text, out var file, out var error))
             throw new FormatException($"{source}: {error}");
@@ -119,9 +151,12 @@ public sealed class ParticleType
             ValidateRender(reader);
             foreach (var stage in Enum.GetValues<ParticleStage>())
                 stages[stage] = ReadStage(reader, stage, customSource);
+            var hits = ReadHits(reader, hitType);
             reader.EnsureAllRead();
             Validate(stages);
-            return new ParticleType(name, source, stages);
+            if (hits.Count > 0 && stages[ParticleStage.Collide].Count == 0)
+                throw new FormatException($"'{HitKey}': the type has no collide module, so it never hits anything");
+            return new ParticleType(name, source, stages, hits);
         }
         catch (FormatException e)
         {
@@ -131,6 +166,41 @@ public sealed class ParticleType
 
     /// <summary>Type, module and parameter names: lower-case ASCII letters, digits and '_', starting with a letter.</summary>
     public static bool IsValidName(string name) => name.Length > 0 && name[0] is >= 'a' and <= 'z' && name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
+
+    private static IReadOnlyList<ParticleHit> ReadHits(ParamReader reader, Func<string, ParticleType?>? hitType)
+    {
+        if (!reader.Has(HitKey))
+            return [];
+        if (hitType == null)
+            throw new FormatException($"'{HitKey}': a type that another one lists in its '{HitKey}' cannot have a list itself");
+        var hits = new List<ParticleHit>();
+        foreach (var name in reader.GetString(HitKey).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!IsValidName(name))
+                throw new FormatException($"'{HitKey}': '{name}' is not a valid type name");
+            if (hits.Any(h => h.Type.Name == name))
+                throw new FormatException($"'{HitKey}': type '{name}' listed twice");
+            var type = hitType(name) ?? throw new FormatException($"'{HitKey}': type '{name}' needs {name}{Extension} next to the type file");
+            var key = $"{HitKey}.{name}.count";
+            var count = reader.GetInt32(key);
+            if (count is < 1 or > MaxHitCount)
+                throw new FormatException($"'{key}' must be 1 to {MaxHitCount}");
+            hits.Add(new ParticleHit(type, count, ReadSurface(reader, $"{HitKey}.{name}.on")));
+        }
+        return hits;
+    }
+
+    private static HitSurface ReadSurface(ParamReader reader, string key)
+    {
+        if (!reader.Has(key))
+            return HitSurface.Any;
+        return reader.GetString(key) switch
+        {
+            "ground" => HitSurface.Ground,
+            "water" => HitSurface.Water,
+            _ => throw new FormatException($"'{key}' must be 'ground' or 'water' (without the key: both)"),
+        };
+    }
 
     private static IReadOnlyList<ParticleModule> ReadStage(ParamReader reader, ParticleStage stage, Func<string, string?> customSource)
     {
@@ -224,9 +294,11 @@ public sealed class ParticleType
     {
         var key = StageKey(ParticleStage.Render);
         string[] render = reader.Has(key) ? reader.GetString(key).Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
-        if (render.Count(m => m is "streak" or "sprite") != 1)
-            throw new FormatException("'render' must list exactly one shape module (streak or sprite)");
-        if (!render.Contains("light"))
+        if (render.Count(m => m is "streak" or "sprite" or Ring or Wave) != 1)
+            throw new FormatException("'render' must list exactly one shape module (streak, sprite, ring or wave)");
+        if (render.Contains(Wave) && render.Contains("light"))
+            throw new FormatException("'render.wave' only shades the water under it: no light module");
+        if (!render.Contains(Wave) && !render.Contains("light"))
             throw new FormatException("'render' must list the light module");
     }
 
@@ -235,10 +307,31 @@ public sealed class ParticleType
         var lifetime = stages[ParticleStage.Spawn].FirstOrDefault(m => m.Name == "lifetime");
         if (lifetime != null && (lifetime.Param("min").Float <= 0f || lifetime.Param("max").Float < lifetime.Param("min").Float || lifetime.Param("max").Float > ParticleModules.MaxLifetime))
             throw new FormatException($"'spawn.lifetime': need 0 < min <= max <= {ParticleModules.MaxLifetime.ToString(CultureInfo.InvariantCulture)} s");
+        if (stages[ParticleStage.Spawn].Any(m => m.Name == "velocity") && stages[ParticleStage.Spawn].Any(m => m.Name == "cone"))
+            throw new FormatException("'spawn': velocity and cone both set the velocity, list one of them");
+        if (stages[ParticleStage.Render].FirstOrDefault(m => m.Name is Ring or Wave) is not { } flat)
+            return;
+        var shape = flat.Name == Ring ? "width" : "rings";
+        if (flat.Param(shape).Float <= 0f)
+            throw new FormatException($"'render.{flat.Name}.{shape}' must be above 0");
+        if (stages[ParticleStage.Spawn].Any(m => m.Name is "velocity" or "cone") || stages[ParticleStage.Update].Count > 0 || stages[ParticleStage.Collide].Count > 0)
+            throw new FormatException($"'render.{flat.Name}' lies still on a surface: no spawn velocity or cone, no update and collide modules");
     }
 
     public static string StageKey(ParticleStage stage) => stage.ToString().ToLowerInvariant();
 }
+
+/// <summary>Where the hits of a list entry count. Same values as HIT_ON in particle_sim_hit.wgsl.</summary>
+public enum HitSurface
+{
+    Any = 0,
+    Ground = 1,
+    /// <summary>The surface of the scene's <see cref="WaterPatch"/>.</summary>
+    Water = 2,
+}
+
+/// <summary>An entry of a type's hit list: <paramref name="Count"/> particles of <paramref name="Type"/> per hit on <paramref name="On"/>.</summary>
+public sealed record ParticleHit(ParticleType Type, int Count, HitSurface On = HitSurface.Any);
 
 /// <summary>Definition of a built-in module: stage, name, parameters in file and code order.</summary>
 public sealed record ParticleModuleDefinition(ParticleStage Stage, string Name, IReadOnlyList<(string Name, ParticleParamKind Kind)> Params, string Summary);
@@ -254,6 +347,7 @@ public static class ParticleModules
         new(ParticleStage.Spawn, "lifetime", [("min", ParticleParamKind.Float), ("max", ParticleParamKind.Float)], "lifetime in seconds, uniform in [min, max]"),
         new(ParticleStage.Spawn, "size", [("min", ParticleParamKind.Float), ("max", ParticleParamKind.Float)], "size (streak width / sprite diameter) in meters"),
         new(ParticleStage.Spawn, "velocity", [("base", ParticleParamKind.Vec3), ("jitter", ParticleParamKind.Vec3)], "initial velocity base ± jitter per axis (m/s)"),
+        new(ParticleStage.Spawn, "cone", [("min", ParticleParamKind.Float), ("max", ParticleParamKind.Float), ("inner", ParticleParamKind.Float), ("outer", ParticleParamKind.Float)], "initial speed in [min, max] (m/s) at inner to outer degrees from the surface normal (up for an emitter)"),
         new(ParticleStage.Spawn, "brightness", [("min", ParticleParamKind.Float), ("max", ParticleParamKind.Float)], "per-particle brightness multiplier"),
         new(ParticleStage.Update, "gravity", [("accel", ParticleParamKind.Vec3)], "constant acceleration (m/s²)"),
         new(ParticleStage.Update, "drag", [("rate", ParticleParamKind.Float)], "velocity decay toward 0, v *= exp(-rate dt)"),
@@ -263,6 +357,8 @@ public static class ParticleModules
         new(ParticleStage.Collide, "colliders", [("response", ParticleParamKind.Response)], "collision with the scene's particle colliders (planes, boxes, spheres)"),
         new(ParticleStage.Render, "streak", [("stretch", ParticleParamKind.Float), ("min_px", ParticleParamKind.Float), ("soft_depth", ParticleParamKind.Float), ("reactive", ParticleParamKind.Float)], "velocity-stretched line: length = speed x stretch (s)"),
         new(ParticleStage.Render, "sprite", [("min_px", ParticleParamKind.Float), ("soft_depth", ParticleParamKind.Float), ("reactive", ParticleParamKind.Float)], "camera-facing round dot"),
+        new(ParticleStage.Render, ParticleType.Ring, [("width", ParticleParamKind.Float), ("min_px", ParticleParamKind.Float), ("soft_depth", ParticleParamKind.Float), ("reactive", ParticleParamKind.Float)], "ripple on the surface, growing to the particle size; width = line over radius"),
+        new(ParticleStage.Render, ParticleType.Wave, [("rings", ParticleParamKind.Float), ("strength", ParticleParamKind.Float), ("soft_depth", ParticleParamKind.Float), ("reactive", ParticleParamKind.Float)], "rings of a drop on water, spreading to the particle size; they make the picture under them lighter and darker"),
         new(ParticleStage.Render, "light", [("row", ParticleParamKind.Row), ("brightness", ParticleParamKind.Float), ("phase_g", ParticleParamKind.Float), ("ambient", ParticleParamKind.Float)], "shared light sampling, palette ramp and fog"),
         new(ParticleStage.Render, "fade", [("in", ParticleParamKind.Float), ("out", ParticleParamKind.Float)], "fade in / out over these fractions of the lifetime"),
     ];

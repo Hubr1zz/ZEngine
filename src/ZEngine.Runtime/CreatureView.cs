@@ -41,6 +41,8 @@ public sealed class CreatureView
     private readonly List<CreatureRigParams> _rigParams;
     private Pose _pose = new(0);
     private readonly List<OccluderCapsule> _capsules = [];
+    private readonly Vector4[] _movers = new Vector4[PresentationMovers.Max];
+    private readonly float[] _moverDistances = new float[PresentationMovers.Max];
     private Vector3[] _chunkCenters = [];
     private float[] _chunkRadii = [];
     private Vector3 _chase;
@@ -244,7 +246,9 @@ public sealed class CreatureView
 
     /// <summary>
     /// Places every visible creature's bone boxes at its interpolated pose (alpha of the way into the latest tick), the
-    /// debug markers, and hands the visible creatures' body chunks to the renderer as occluder capsules.
+    /// debug markers, and hands the visible creatures' body chunks to the renderer as occluder capsules. The creatures with
+    /// a body push grass aside and displace water (<see cref="Renderer.SetMovers"/>): the player's first, then the ones
+    /// nearest to it, next to the movers the scene scripts. The game writes nothing for it (docs/表现通道设计.md 第 4 节).
     /// </summary>
     public void Apply(Renderer renderer, World world, float alpha)
     {
@@ -252,6 +256,9 @@ public sealed class CreatureView
         var animator = Animator!;
         _capsules.Clear();
         _bodies.Follow(field);
+        var moverCount = 0;
+        var player = Game.PlayerCreature(world) is { } steered ? steered.Index : -1;
+        var near = Game.Focus(world);
         if (_bodies.Undrawn > 0 && !_warnedUndrawn)
         {
             _warnedUndrawn = true;
@@ -267,6 +274,7 @@ public sealed class CreatureView
             var body = _bodies.Of(i);
             if (body < 0)
                 continue;
+            moverCount = AddMover(field.Creatures[i], i == player, near, moverCount);
             var rig = animator.Rigs[i];
             if (!rig.Visible)
             {
@@ -294,6 +302,7 @@ public sealed class CreatureView
             }
         }
         renderer.SetOccluders(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_capsules));
+        renderer.SetMovers(_movers.AsSpan(0, moverCount), keepScripted: true);
         var goal = Matrix4x4.CreateScale(0f);
         if (Game.Marker(world) is { } focus)
             goal = Matrix4x4.CreateScale(0.04f, 0.6f, 0.04f) * Matrix4x4.CreateTranslation(focus + new Vector3(0f, 0.3f, 0f));
@@ -318,6 +327,33 @@ public sealed class CreatureView
     }
 
     // D22 capsule occlusion: the creature's body chunks (physics spheres) chained into capsules.
+    // Keeps the PresentationMovers.Max creatures that matter most as spheres (around the whole body), ordered: the player's, then by distance to the focus. Returns the new count.
+    private int AddMover(Creature creature, bool isPlayer, Vector3? focus, int count)
+    {
+        // One sphere around the whole body: the middle of its chunks, out to the farthest chunk's surface.
+        var chunks = creature.Body.Chunks;
+        var center = Vector3.Zero;
+        for (var i = 0; i < creature.Body.Count; i++)
+            center += chunks[i].Position;
+        center /= creature.Body.Count;
+        var radius = 0f;
+        for (var i = 0; i < creature.Body.Count; i++)
+            radius = MathF.Max(radius, Vector3.Distance(center, chunks[i].Position) + creature.Plan.Chunks[i].Radius);
+        var distance = focus is { } point ? Vector3.DistanceSquared(center, point) : count;
+        if (isPlayer)
+            distance = -1f;
+        var place = count;
+        while (place > 0 && _moverDistances[place - 1] > distance)
+            place--;
+        if (place == PresentationMovers.Max)
+            return count;
+        count = Math.Min(count + 1, PresentationMovers.Max);
+        for (var i = count - 1; i > place; i--)
+            (_movers[i], _moverDistances[i]) = (_movers[i - 1], _moverDistances[i - 1]);
+        (_movers[place], _moverDistances[place]) = (new Vector4(center, radius), distance);
+        return count;
+    }
+
     private void AppendCapsules(Creature creature)
     {
         var chunks = creature.Chunks;

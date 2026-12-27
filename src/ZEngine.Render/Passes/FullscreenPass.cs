@@ -1,3 +1,4 @@
+using Roslyn.Utilities;
 using ZEngine.WebGPU;
 
 namespace ZEngine.Render;
@@ -113,28 +114,14 @@ public abstract unsafe class FullscreenPass : IRenderPass, ISceneColorReader
         _pipeline = GpuHelpers.CreateRenderPipeline(gpu, label, _pipelineLayout, _shader, [], [_format], WGPUTextureFormat.Undefined);
     }
 
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Execute(in PassContext context)
     {
         if (!IsActive)
             return;
         var graph = context.Graph;
         if (_generation != graph.Generation || _externalGeneration != ExternalGeneration)
-        {
-            if (_inputGroup != null)
-                WGPU.BindGroupRelease(_inputGroup);
-            var entries = new List<WGPUBindGroupEntry>(_inputs.Length + 1);
-            for (var i = 0; i < _inputs.Length; i++)
-            {
-                var input = _inputs[i];
-                var view = input.External ? ExternalView(input.Name) : graph.Texture(input.Name).View;
-                entries.Add(GpuHelpers.TextureEntry((uint)i, view));
-            }
-            if (_linearSampler)
-                entries.Add(GpuHelpers.SamplerEntry((uint)_inputs.Length, _sampler));
-            _inputGroup = GpuHelpers.CreateBindGroup(graph.Gpu, $"{Name.ToLowerInvariant()}.inputs.bg", _inputLayout, entries.ToArray());
-            _generation = graph.Generation;
-            _externalGeneration = ExternalGeneration;
-        }
+            RebuildInputGroup(graph);
         WGPUPassTimestampWrites* timestamps = null;
         if (context.Timer != null)
             timestamps = context.Timer.Writes(_timerBegin, _timerEnd);
@@ -149,6 +136,25 @@ public abstract unsafe class FullscreenPass : IRenderPass, ISceneColorReader
             WGPU.RenderPassEncoderSetBindGroup(pass, 2, ExtraGroup(graph), 0, null);
         WGPU.RenderPassEncoderDraw(pass, 3, 1, 0, 0);
         GpuHelpers.EndPass(pass);
+    }
+
+    /// <summary>The bind group of the input textures, made again when the graph's or an external texture was replaced.</summary>
+    private void RebuildInputGroup(RenderGraph graph)
+    {
+        if (_inputGroup != null)
+            WGPU.BindGroupRelease(_inputGroup);
+        var entries = new List<WGPUBindGroupEntry>(_inputs.Length + 1);
+        for (var i = 0; i < _inputs.Length; i++)
+        {
+            var input = _inputs[i];
+            var view = input.External ? ExternalView(input.Name) : graph.Texture(input.Name).View;
+            entries.Add(GpuHelpers.TextureEntry((uint)i, view));
+        }
+        if (_linearSampler)
+            entries.Add(GpuHelpers.SamplerEntry((uint)_inputs.Length, _sampler));
+        _inputGroup = GpuHelpers.CreateBindGroup(graph.Gpu, $"{Name.ToLowerInvariant()}.inputs.bg", _inputLayout, entries.ToArray());
+        _generation = graph.Generation;
+        _externalGeneration = ExternalGeneration;
     }
 
     public virtual void Dispose()

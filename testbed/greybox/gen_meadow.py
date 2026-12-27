@@ -12,19 +12,20 @@ bare clearing around the origin's north; dryness rises on the hill tops.
 Pond: 48 m field, 97 x 97 height samples (height.png, min -1 / max 2), a smooth bowl 7 m in radius and 0.9 m deep at the
 origin for the shallow-water patch; density.png keeps grass out of the water and thickens it along the shore.
 
-Run:  python -I testbed/greybox/gen_meadow.py
+Run:  pwsh tools/regen-assets.ps1 meadow          (or: python -I testbed/greybox/gen_meadow.py)
 """
 import math
-import os
-import struct
-import zlib
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dressing'))   # gen_common.py; -I and Blender's -P leave this folder out
+import gen_common as common  # noqa: E402
 
 FIELD_SIZE = 192.0
 HEIGHT_MIN = -1.0
 HEIGHT_MAX = 5.0
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "assets", "meadow")
-POND_OUT = os.path.join(HERE, "..", "assets", "pond")
+OUT = common.out_path("testbed/assets/meadow")
+POND_OUT = common.out_path("testbed/assets/pond")
 POND_SIZE = 48.0
 POND_MIN = -1.0
 POND_MAX = 2.0
@@ -84,20 +85,10 @@ def dryness(x, z):
 
 
 def write_png(path, width, height_px, rgba):
-    raw = b"".join(b"\x00" + bytes(rgba[y * width * 4:(y + 1) * width * 4]) for y in range(height_px))
-
-    def chunk(kind, data):
-        body = kind + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height_px, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    with open(path, "wb") as f:
-        f.write(png)
+    common.write_bytes(path, common.png(width, height_px, 4, rgba, 9))
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
     n = 129
     rgba = bytearray(n * n * 4)
     for j in range(n):
@@ -107,7 +98,7 @@ def main():
             q = round((min(max(height(x, z), HEIGHT_MIN), HEIGHT_MAX) - HEIGHT_MIN) / (HEIGHT_MAX - HEIGHT_MIN) * 65535)
             k = (j * n + i) * 4
             rgba[k:k + 4] = bytes((q >> 8, q & 0xFF, 0, 255))
-    write_png(os.path.join(OUT, "height.png"), n, n, rgba)
+    write_png(OUT / "height.png", n, n, rgba)
     m = 256
     rgba = bytearray(m * m * 4)
     for j in range(m):
@@ -116,8 +107,8 @@ def main():
             z = -FIELD_SIZE / 2 + j * FIELD_SIZE / (m - 1)
             k = (j * m + i) * 4
             rgba[k:k + 4] = bytes((round(density(x, z) * 255), round(dryness(x, z) * 255), 0, 255))
-    write_png(os.path.join(OUT, "density.png"), m, m, rgba)
-    print("wrote", os.path.normpath(OUT))
+    write_png(OUT / "density.png", m, m, rgba)
+    print("wrote", OUT)
 
 
 def pond_height(x, z):
@@ -138,7 +129,6 @@ def pond_density(x, z):
 
 
 def pond_main():
-    os.makedirs(POND_OUT, exist_ok=True)
     n = 97
     rgba = bytearray(n * n * 4)
     for j in range(n):
@@ -148,7 +138,7 @@ def pond_main():
             q = round((min(max(pond_height(x, z), POND_MIN), POND_MAX) - POND_MIN) / (POND_MAX - POND_MIN) * 65535)
             k = (j * n + i) * 4
             rgba[k:k + 4] = bytes((q >> 8, q & 0xFF, 0, 255))
-    write_png(os.path.join(POND_OUT, "height.png"), n, n, rgba)
+    write_png(POND_OUT / "height.png", n, n, rgba)
     m = 192
     rgba = bytearray(m * m * 4)
     for j in range(m):
@@ -157,8 +147,8 @@ def pond_main():
             z = -POND_SIZE / 2 + j * POND_SIZE / (m - 1)
             k = (j * m + i) * 4
             rgba[k:k + 4] = bytes((round(pond_density(x, z) * 255), round(0.3 * fbm(x / 8.0, z / 8.0, 71) * 255), 0, 255))
-    write_png(os.path.join(POND_OUT, "density.png"), m, m, rgba)
-    print("wrote", os.path.normpath(POND_OUT))
+    write_png(POND_OUT / "density.png", m, m, rgba)
+    print("wrote", POND_OUT)
 
 
 if __name__ == "__main__":

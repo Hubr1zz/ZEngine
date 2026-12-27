@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Roslyn.Utilities;
 using ZEngine.WebGPU;
 
 namespace ZEngine.Render;
@@ -69,7 +70,7 @@ public readonly record struct MeshDrawGroup(nint BindGroup, uint First, uint Cou
 /// each in the run of its level; the cull keeps the level that fits its size on screen (mesh_lod.wgsl). A steady frame
 /// allocates nothing.
 /// </summary>
-public sealed unsafe class MeshDrawResources : IDisposable
+public sealed unsafe partial class MeshDrawResources : IDisposable
 {
     /// <summary>Bytes per draw in <see cref="ArgsBuffer"/> (DrawIndexedIndirect).</summary>
     public const int ArgsStride = 20;
@@ -472,10 +473,15 @@ public sealed unsafe class MeshDrawResources : IDisposable
     /// (<see cref="MarkRunsChanged"/>); a steady frame returns at once. Streamed batches count only while they are in
     /// <paramref name="streamed"/>'s <see cref="StreamedGeometry.Visible"/> list.
     /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void PrepareRuns(StreamedGeometry? streamed)
     {
-        if (_builtVersion == _version)
-            return;
+        if (_builtVersion != _version)
+            RebuildRuns(streamed);
+    }
+
+    private void RebuildRuns(StreamedGeometry? streamed)
+    {
         _builtVersion = _version;
         _sources.Clear();
         var scene = _scene.Scene;
@@ -558,6 +564,7 @@ public sealed unsafe class MeshDrawResources : IDisposable
     /// and the cull and level of detail uniforms (<paramref name="camera"/>: the main camera); and the previous transforms of the instances that moved. Allocation-free unless the view
     /// buffers have to grow.
     /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Prepare(RenderSettings settings, Vector3 camera, in Matrix4x4 viewProj, ShadowFrame shadows, GpuDrivenResources gpuDriven)
     {
         UploadMotion();
@@ -685,6 +692,7 @@ public sealed unsafe class MeshDrawResources : IDisposable
     }
 
     /// <summary>After the frame's moves: uploads the previous transforms that changed (nothing while no instance moves).</summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     private void UploadMotion()
     {
         if (!_motion.Advance(out var first, out var count))

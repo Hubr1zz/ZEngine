@@ -86,11 +86,17 @@ internal sealed unsafe class MeshGeometryBindings(SceneResources scene, HatchRes
     }
 
     /// <summary>Group 0, rebuilt when the slot buffers were replaced.</summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public WGPUBindGroupImpl* FrameGroup(GpuDevice gpu)
     {
+        if (_generation != scene.Draws.Generation || _frameGroup == null)
+            RebuildFrameGroup(gpu);
+        return _frameGroup;
+    }
+
+    private void RebuildFrameGroup(GpuDevice gpu)
+    {
         var draws = scene.Draws;
-        if (_generation == draws.Generation && _frameGroup != null)
-            return _frameGroup;
         if (_frameGroup != null)
             WGPU.BindGroupRelease(_frameGroup);
         _frameGroup = GpuHelpers.CreateBindGroup(gpu, "geometry.bg", _frameLayout,
@@ -111,7 +117,6 @@ internal sealed unsafe class MeshGeometryBindings(SceneResources scene, HatchRes
             GpuHelpers.BufferEntry(13, draws.BoundsBuffer, draws.BoundsBytes),
         ]);
         _generation = draws.Generation;
-        return _frameGroup;
     }
 
     /// <summary>
@@ -119,6 +124,7 @@ internal sealed unsafe class MeshGeometryBindings(SceneResources scene, HatchRes
     /// MultiDrawIndexedIndirect per material group starting at draw <paramref name="argsBase"/> (main or second phase). One-sided
     /// groups are drawn without back faces unless cull.backfaces is off.
     /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void DrawRuns(WGPURenderPassEncoderImpl* pass, uint argsBase)
     {
         var draws = scene.Draws;
@@ -271,6 +277,8 @@ public sealed unsafe class GeometryPass : IRenderPass
         WGPUPassTimestampWrites* timestamps = null;
         if (context.Timer != null)
             timestamps = context.Timer.Writes(GpuTimer.MainBegin, WGPU.WGPU_QUERY_SET_INDEX_UNDEFINED);
+        if (timestamps == null)
+            timestamps = context.SpanWrites();
         var pass = GpuHelpers.BeginPass(context.Encoder, "geometry"u8, colors, &depth, timestamps);
         WGPU.RenderPassEncoderSetBindGroup(pass, 0, _bindings.FrameGroup(context.Graph.Gpu), 0, null);
         if (_scene.Draws.MainRunCount > 0)
@@ -280,6 +288,7 @@ public sealed unsafe class GeometryPass : IRenderPass
         GpuHelpers.EndPass(pass);
     }
 
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     private void DrawFoliage(WGPURenderPassEncoderImpl* pass)
     {
         var draws = _scene.Draws;
@@ -342,6 +351,7 @@ public sealed unsafe class GeometryLatePass : IRenderPass
 
     public void Setup(RenderGraph graph) => _bindings.Setup(graph, "geometry.late");
 
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Execute(in PassContext context)
     {
         var draws = _scene.Draws;

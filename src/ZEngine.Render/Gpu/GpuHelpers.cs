@@ -62,9 +62,9 @@ public static unsafe class GpuHelpers
         return new WGPUBindGroupEntry { binding = binding, sampler = sampler };
     }
 
-    public static WGPUBindGroupEntry BufferEntry(uint binding, WGPUBufferImpl* buffer, ulong size)
+    public static WGPUBindGroupEntry BufferEntry(uint binding, WGPUBufferImpl* buffer, ulong size, ulong offset = 0)
     {
-        return new WGPUBindGroupEntry { binding = binding, buffer = buffer, size = size };
+        return new WGPUBindGroupEntry { binding = binding, buffer = buffer, offset = offset, size = size };
     }
 
     public static WGPUBindGroupEntry TextureEntry(uint binding, WGPUTextureViewImpl* view)

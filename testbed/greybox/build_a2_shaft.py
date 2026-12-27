@@ -1,7 +1,7 @@
 """A2 shaft greybox: builds the scene, saves a2_shaft.blend (next to this script) and renders 4 views,
 plus control maps per camera: <view>_depth.png (log depth, near white / far and sky black,
 normalized per view) and <view>_line.png (black depth/normal edges on white).
-Run: blender -b --factory-startup --python build_a2_shaft.py [-- --control-only]
+Run: pwsh tools/regen-assets.ps1 greybox -Write   (or: <blender> -b --factory-startup --python build_a2_shaft.py [-- --control-only])
 --control-only skips the beauty renders and only writes the control maps.
 --no-render only builds and saves a2_shaft.blend (then run tools/export-greybox.ps1 for the engine .glb).
 Layer 1 base textures (testbed/greybox/textures, made by testbed/dressing/gen_base.py): every architectural group gets

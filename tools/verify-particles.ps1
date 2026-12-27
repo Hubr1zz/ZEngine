@@ -7,7 +7,7 @@
   renders a2_shaft headless at 1280x720:
   - Comparisons at the default camera and k2_look_up: particles off / on / drips only / dust only, laid out 2x2 with
     tools/montage.py -> <Out>/compare/<camera>.png (top: off, on; bottom: drips, dust), with the mean difference to off.
-  - Determinism: on at --seed 7 twice (frame.png must be byte-identical) and --seed 8 (must differ).
+  - Determinism: on at --seed 7 twice (the same frame up to the blending order, tools/frame-diff.py) and --seed 8 (must differ).
   - GPU timing: --bench (300 frames) at 1920x1080 with particles on and off -> <Out>/bench.txt (particle pass avg / p95 /
     first frame incl. prewarm, slot count, geometry..present with and without particles; D15 budget ~3 ms in total).
   Exit 1 when a run or check fails.
@@ -142,12 +142,14 @@ $seedA = Invoke-Run 'seed/7a' $variants['on'] ($size + @('--seed', '7'))
 $seedB = Invoke-Run 'seed/7b' $variants['on'] ($size + @('--seed', '7'))
 $seedC = Invoke-Run 'seed/8' $variants['on'] ($size + @('--seed', '8'))
 if ($seedA -and $seedB -and $seedC) {
-    $hashA = (Get-FileHash (Join-Path $seedA 'frame.png')).Hash
-    $hashB = (Get-FileHash (Join-Path $seedB 'frame.png')).Hash
-    $hashC = (Get-FileHash (Join-Path $seedC 'frame.png')).Hash
-    if ($hashA -ne $hashB) { Add-Failure "determinism: --seed 7 twice gave different frames ($hashA / $hashB)" @() }
-    elseif ($hashA -eq $hashC) { Add-Failure 'determinism: --seed 7 and --seed 8 gave the same frame' @() }
-    else { $report.Add("determinism: --seed 7 twice byte-identical ($($hashA.Substring(0, 12))), --seed 8 differs") }
+    $frames = @($seedA, $seedB, $seedC) | ForEach-Object { Join-Path $_ 'frame.png' }
+    $twice = & python -I (Join-Path $root 'tools/frame-diff.py') $frames[0] $frames[1] 2>&1
+    $isSame = $LASTEXITCODE -eq 0
+    $other = & python -I (Join-Path $root 'tools/frame-diff.py') $frames[0] $frames[2] 2>&1
+    $isOtherSame = $LASTEXITCODE -eq 0
+    if (-not $isSame) { Add-Failure 'determinism: --seed 7 twice gave different frames' $twice }
+    elseif ($isOtherSame) { Add-Failure 'determinism: --seed 7 and --seed 8 gave the same frame' $other }
+    else { $report.Add("determinism: --seed 7 twice $twice; --seed 8 $other") }
 }
 
 $bench = [Collections.Generic.List[string]]::new()
@@ -165,7 +167,9 @@ foreach ($name in @('on', 'off')) {
 }
 if ($benchRuns['on'] -and $benchRuns['on'].gpu_particle_ms) {
     $p = $benchRuns['on'].gpu_particle_ms
-    $bench.Add(('particles: avg {0:F3}  p95 {1:F3}  max {2:F3}  first frame (prewarm) {3:F3}  slots {4}' -f $p.avg, $p.p95, $p.max, $p.first, $benchRuns['on'].particle_slots))
+    $sim = $benchRuns['on'].gpu_particle_sim_ms.avg
+    $draw = $benchRuns['on'].gpu_particle_draw_ms.avg
+    $bench.Add(('particles: avg {0:F3} (sim {5:F3}, draw {6:F3})  p95 {1:F3}  max {2:F3}  first frame (prewarm) {3:F3}  slots {4}' -f $p.avg, $p.p95, $p.max, $p.first, $benchRuns['on'].particle_slots, $sim, $draw))
 }
 foreach ($name in @('on', 'off')) {
     if (-not $benchRuns[$name]) { continue }

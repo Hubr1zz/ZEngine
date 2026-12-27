@@ -46,7 +46,11 @@ public struct GiObjectPlace
 
 /// <summary>vec3u of a uniform block.</summary>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct UInt3(int X, int Y, int Z);
+public readonly record struct UInt3(uint X, uint Y, uint Z);
+
+/// <summary>vec3i of a uniform block.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct Int3(int X, int Y, int Z);
 
 /// <summary>vec4u of a uniform block.</summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -106,11 +110,11 @@ public struct GiUniforms
     public float BakedSky;
     public UInt3 ProbeShift;
     private uint _pad3;
-    public UInt3 ProbeFirst;
+    public Int3 ProbeFirst;
     private uint _pad4;
-    public UInt3 PictureLow;
+    public Int3 PictureLow;
     private uint _pad5;
-    public UInt3 PictureHigh;
+    public Int3 PictureHigh;
     private uint _pad6;
     public Vector3 KeptLow;
     private uint _pad7;
@@ -505,12 +509,12 @@ public sealed unsafe partial class VoxelGi : IDisposable
         {
             VoxelOrigin = Voxels.Origin,
             VoxelSize = Voxels.Size,
-            Tops = new UInt3(Voxels.Tops.X, Voxels.Tops.Y, Voxels.Tops.Z),
+            Tops = new UInt3((uint)Voxels.Tops.X, (uint)Voxels.Tops.Y, (uint)Voxels.Tops.Z),
             BlockOffset = (uint)Voxels.BlockOffset,
             TopOffset = (uint)Voxels.TopOffset,
             ProbeOrigin = volume.Origin,
             ProbeSpacing = volume.Spacing,
-            ProbeDims = new UInt3(volume.DimX, volume.DimY, volume.DimZ),
+            ProbeDims = new UInt3((uint)volume.DimX, (uint)volume.DimY, (uint)volume.DimZ),
             ProbeCount = (uint)_count,
             Rays = (uint)Rays,
             FarCount = (uint)Voxels.FarTriangles.Length,

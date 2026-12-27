@@ -22,6 +22,10 @@ namespace ZEngine.Render;
  *   material.<name>.alpha_cutoff = 0..1      alpha test threshold (dithered by the TAA frame noise)
  *   material.<name>.wrap = >= 0              wrap lighting: N·L -> (N·L + wrap) / (1 + wrap)
  *   material.<name>.wind = >= 0              multiplier of wind.strength
+ *   material.<name>.transmission = 0..4      light through the cards (transmission.wgsl), as in .materials files; where
+ *                                            atlas G = 1 (stems, roots) none gets through. Optional (0), like the next two:
+ *   material.<name>.transmission_row = none|<row>    palette row that colors it
+ *   material.<name>.transmission_depth = 0..1        thickest body it gets through, m (0.02)
  *   material.<name>.avg_color = RRGGBB       sRGB of the atlas mid value (受光位置 texture-luma reference)
  *   foliage.<group>.<id> = <kind> <material> <tile> <px py pz> <ax ay az> <nx ny nz> <width> <height> <bend> <lum>
  *       kind card  : upright quad, bottom centre at p, grows along a, faces n; tip leans along n by bend x height
@@ -58,7 +62,7 @@ public static class DressingFile
     /// <summary>Probability-preserving alpha mips use this cutoff (the typical card cutoff).</summary>
     private const float MipCoverageCutoff = 0.5f;
 
-    private static readonly string[] MaterialFields = ["alpha_cutoff", "avg_color", "row", "row2", "row2_weight", "wind", "wrap"];
+    private static readonly string[] MaterialFields = ["alpha_cutoff", "avg_color", "row", "row2", "row2_weight", "transmission", "transmission_depth", "transmission_row", "wind", "wrap"];
 
     public static string PathFor(string scenePath) => Path.ChangeExtension(scenePath, Extension);
 
@@ -272,7 +276,8 @@ public static class DressingFile
         var alphaCutoff = Math.Clamp(reader.GetFloat(prefix + "alpha_cutoff"), 0.01f, 0.99f);
         var wrap = MathF.Max(reader.GetFloat(prefix + "wrap"), 0f);
         var wind = MathF.Max(reader.GetFloat(prefix + "wind"), 0f);
-        return new DressingMaterial(name, reader.GetString(prefix + "row"), reader.GetString(prefix + "row2"), row2Weight, average, alphaCutoff, wrap, wind);
+        var (transmission, transmissionRow, transmissionDepth) = MaterialsFile.ReadTransmission(reader, prefix);
+        return new DressingMaterial(name, reader.GetString(prefix + "row"), reader.GetString(prefix + "row2"), row2Weight, average, alphaCutoff, wrap, wind) { Transmission = transmission, TransmissionRow = transmissionRow, TransmissionDepth = transmissionDepth };
     }
 
     /// <summary>Adds the instances of one foliage entry; returns its anchor.</summary>

@@ -125,7 +125,10 @@ public sealed unsafe class ToolsHost : IDisposable
 
     internal void Show(UiImage image, GpuTexture texture) => _renderer.Show(image, texture);
 
-    /// <summary>Ends an image of <see cref="CreateView"/>.</summary>
+    /// <summary>Uploads RGBA8 pixels as an image of the kit; see <see cref="ImGuiRenderer.CreateImage"/>.</summary>
+    internal UiImage CreateImage(int width, int height, ReadOnlySpan<byte> rgba) => _renderer.CreateImage(width, height, rgba);
+
+    /// <summary>Ends an image of <see cref="CreateView"/> or <see cref="CreateImage"/>.</summary>
     internal void Hide(UiImage image) => _renderer.DestroyImage(image);
 
     /// <summary>The 调参 panel is shown.</summary>

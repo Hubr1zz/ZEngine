@@ -7,3 +7,4 @@ artifacts/
 *.user
 # native libraries are produced by tools/gen-webgpu.ps1 (not committed)
 native/
+__pycache__/

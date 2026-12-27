@@ -5,13 +5,15 @@
 // this dispatch's disc point (light-space radius d_src x tan(angle_eff / 2), rotated per froxel; vol.edge_softness, so
 // the converge / temporal average softens the shadow edges) x soft louver cookie (penumbra from fog.vol_sun_tan, widened
 // to half the froxel's light-space footprint) x two-lobe Henyey-Greenstein x vol_intensity; shadowed point / spot lights
-// as in lighting (vol_range, range window / d², cone, spot cookie) x phase x vol_intensity; ambient = probe mean radiance
+// as in lighting (vol_range, range window / d², cone, spot cookie) x phase x vol_intensity, each from shade_light.wgsl
+// (volume_light, cascade_visibility) and only the lights of the cluster cell the point shows in (lights_near); ambient = probe mean radiance
 // (isotropic, validity-weighted) x fog.ambient_scale + luminance(light.ambient). Stored per component (spec 13.2, hue
 // and stepping happen in fog apply): rgba = (sigma_s L_sun, sigma_s L_lamp, sigma_s L_amb) x fog.inscatter_scale,
 // a = sigma_t, blended with the history: same froxel while converging (exact mean of the jitter samples), else the froxel center reprojected
 // into the previous frame's volume (outside it = no history). FP16 guards: sigma_t <= MAX_SIGMA_T, a history texel with
 // a non-finite or out-of-range component is dropped (current sample alone), the stored value is clamped to [0, MAX_STORED].
-// common.wgsl and scene_common.wgsl are prepended at load time.
+// common.wgsl, scene_common.wgsl, the cluster bindings, cluster.wgsl and shade_light.wgsl are prepended at load time,
+// fog_share (1, or 0 under the water of a planar reflection) is appended (FroxelPass).
 
 struct FroxelDispatch {
     jitter: vec3f,                // froxel units, [-0.5, 0.5)
@@ -25,36 +27,14 @@ struct FroxelDispatch {
 @group(1) @binding(1) var history_sampler: sampler;
 @group(1) @binding(2) var scatter_out: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(3) var<uniform> dispatch: FroxelDispatch;
+@group(1) @binding(4) var<uniform> cluster: Cluster;
+@group(1) @binding(5) var<storage, read> cluster_cells: array<vec2u>;
+@group(1) @binding(6) var<storage, read> cluster_items: array<u32>;
 
 fn phase(cos_theta: f32) -> f32 {
     return mix(hg_phase(cos_theta, fog.phase_back), hg_phase(cos_theta, fog.phase_forward), fog.phase_mix);
 }
 
-// Main light visibility of a point in the air: cascade by view depth, one hardware comparison.
-fn sun_visibility(p: vec3f) -> f32 {
-    let c = cascade_index(dot(p - frame.camera_pos, shadow.camera_forward));
-    if (c >= shadow.cascade_count) {
-        return 1.0;
-    }
-    let q = project(shadow.cascade_view_proj[c], p);
-    if (q.z < 0.0) {
-        return 1.0;
-    }
-    return textureSampleCompareLevel(shadow_cascades, shadow_sampler, q.xy, c, q.z);
-}
-
-// Point / spot light visibility; outside a spot's frustum is outside its cone.
-fn local_visibility(light: Light, p: vec3f) -> f32 {
-    var layer = light.shadow_layer;
-    if (light.kind == 1u) {
-        layer = layer + cube_face(p - light.position);
-    }
-    let q = project(local_view_proj[layer], p);
-    if (q.z < 0.0) {
-        return select(1.0, 0.0, light.kind == 2u);
-    }
-    return textureSampleCompareLevel(shadow_local, shadow_sampler, q.xy, layer, q.z);
-}
 
 // Sun shadow lookup point: p moved within the light-space plane by the dispatch's disc point scaled to the penumbra
 // radius d_src x tan(angle_eff / 2), the disc rotated per froxel (hash of the cell) so neighbours do not shift together.
@@ -124,12 +104,14 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
     let view_dir = normalize(p - frame.camera_pos);
 
     let height = clamp(-(p.y - fog.height_base) * fog.height_falloff, -30.0, 30.0);
-    let sigma_t = min(fog.density + fog.height_density * exp(height), MAX_SIGMA_T);
+    let sigma_t = min(fog.density + fog.height_density * exp(height), MAX_SIGMA_T) * fog_share(p);
     let sigma_s = sigma_t * fog.albedo;
 
     var l_sun = 0.0;
     var l_lamp = 0.0;
-    for (var i = 0u; i < frame.light_count; i = i + 1u) {
+    let walk = lights_near(p);
+    for (var k = 0u; k < walk.count; k = k + 1u) {
+        let i = walked_light(walk, k);
         let light = lights[i];
         if (light.shadowed == 0u) {
             continue;
@@ -139,7 +121,9 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
             if (i != shadow.main_light) {
                 continue;
             }
-            var vis = sun_visibility(soft_shadow_point(light, p, id));
+            // The cascade of the moved point: beside the main frustum (a mirrored view) the first one that holds it.
+            let at = soft_shadow_point(light, p, id);
+            var vis = cascade_visibility(cascade_at(at, dot(at - frame.camera_pos, shadow.camera_forward)), at);
             if (vis > 0.0 && light.cookie_layer != 0u) {
                 let texels = light.cookie_scale * f32(textureDimensions(light_cookies).y);
                 vis = vis * louver_cookie(light, p, COOKIE_FOOTPRINT_SCALE * cookie_footprint(g, p, texels), fog.vol_sun_tan);
@@ -147,26 +131,12 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
             l_sun = l_sun + luminous * vis * phase(dot(light.direction, -view_dir));
             continue;
         }
-        let from_light = p - light.position;
-        let d2 = max(dot(from_light, from_light), 0.01);
-        let d = sqrt(d2);
-        let l = from_light / d;
-        var range = light.range;
-        if (light.vol_range > 0.0) {
-            range = light.vol_range;
-        }
-        var atten = range_window(d, range) / d2;
-        if (light.kind == 2u) {
-            atten = atten * smoothstep(light.outer_cos, light.inner_cos, dot(l, light.direction));
-        }
-        if (atten <= 0.0) {
+        // The fog's own reach (vol_range) and no softening by the lamp's size: the glow around a lamp is this term.
+        let lamp = volume_light(i, light, p, volume_range(light), 0.0);
+        if (lamp.atten <= 0.0) {
             continue;
         }
-        var vis = local_visibility(light, p);
-        if (light.kind == 2u) {
-            vis = vis * cookie(i, light, p);
-        }
-        l_lamp = l_lamp + luminous * atten * vis * phase(dot(l, -view_dir));
+        l_lamp = l_lamp + luminous * lamp.atten * lamp.visibility * phase(dot(-lamp.l, -view_dir));
     }
 
     var l_amb = luminance(frame.ambient);

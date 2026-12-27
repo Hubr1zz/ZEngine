@@ -1,5 +1,6 @@
 // The rain map (docs/雨淋潮湿.md 第 4 节) as the lighting and the particle simulation read it: per cell of the rain
-// projection plane the height of the highest surface and the puddle potential. The bindings `rain` and `rain_map` are
+// projection plane the height of the highest surface and the puddle potential, RAIN_FLOODED where that surface is
+// water. The bindings `rain` and `rain_map` are
 // declared by the including pass.
 // In a streamed world the map has two layers of 160-cell tiles that wrap around in the texture (RainWindow.cs): layer 0
 // near the camera, layer 1 with cells rain.window.x times as large for the rest; no puddles there. A tile that is not
@@ -18,10 +19,13 @@ struct Rain {
     first_cell: vec4i,        // streamed world: lowest covered cell of the near (xy) and far (zw) layer
     tiles: vec4u,             // usable tiles, a bit each: near (xy; its neighbours are loaded too), far (zw)
     window: vec4f,            // x = size of a far cell in near cells, 0 = one map (layer 0) of a whole scene
+    ripples: vec4f,           // x rain.ripples light, y strength on wet ground, z radius there (m)
+    water: vec4f,             // x rain.water, y how much of a storm there is
 }
 
 const RAIN_TILE: i32 = 160;             // cells along a tile (RainWindow.TileCells)
 const RAIN_WINDOW: i32 = 1280;          // cells along the window
+const RAIN_FLOODED: f32 = -1.0;
 const RAIN_SHELTERED: f32 = 1e6;        // height of a cell that is not loaded
 
 // Whether the tile of a layer of the streamed map (counted from the first covered one) is usable.

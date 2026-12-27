@@ -147,12 +147,69 @@ public sealed unsafe class WaterGpuTests(ITestOutputHelper output)
         Assert.True(maxError < 1e-3f, $"GPU vs CPU {maxError} m");
     }
 
-    /// <summary>Pond runtime path (grass, water, mover): managed bytes per frame after warm-up over 120 frames.</summary>
+    /// <summary>
+    /// The water body takes the lights of its cluster cell with their shadows (shade_light.wgsl), seen straight down on
+    /// water too murky to show the bed: a roof between the sun and the water darkens it, a lamp over it brightens it, a
+    /// box between that lamp and the water takes the light away again, and the grid changes nothing.
+    /// </summary>
     [Fact]
-    public void PondFramesAllocateNoManagedMemory()
+    public void WaterTakesTheSunsShadowAndLampsWithTheirs()
+    {
+        var open = Murky(sun: true, roof: false, lamp: false, screen: false);
+        var shaded = Murky(sun: true, roof: true, lamp: false, screen: false);
+        output.WriteLine($"sun {open}, under a roof {shaded}");
+        Assert.True(shaded < open * 0.8f, $"the roof's shadow darkens the water: {open} -> {shaded}");
+
+        var dark = Murky(sun: false, roof: false, lamp: false, screen: false);
+        var lit = Murky(sun: false, roof: false, lamp: true, screen: false);
+        var screened = Murky(sun: false, roof: false, lamp: true, screen: true);
+        output.WriteLine($"no light {dark}, lamp {lit}, lamp behind a box {screened}");
+        Assert.True(lit > dark + 20f, $"the lamp lights the water: {dark} -> {lit}");
+        Assert.True(screened < lit - 10f, $"the box's shadow takes the lamp's light away: {lit} -> {screened}");
+        Assert.Equal(lit, Murky(sun: false, roof: false, lamp: true, screen: false, clustered: false));
+    }
+
+    /// <summary>Brightness (r + g + b, 0..765) of the water in the middle of the pond from straight above.</summary>
+    private static float Murky(bool sun, bool roof, bool lamp, bool screen, bool clustered = true)
+    {
+        var scene = WaterTests.LoadPond();
+        var level = scene.Water!.Level;
+        var material = scene.DefaultMaterialIndex();
+        var sunIndex = scene.Lights.FindIndex(light => light.Type == LightType.Directional);
+        var toSun = -Vector3.Normalize(scene.Lights[sunIndex].Direction);
+        if (!sun)
+            scene.Lights[sunIndex] = scene.Lights[sunIndex] with { Intensity = 0f };
+        if (roof)
+            AddBox(new Vector3(0f, level, 0f) + toSun * (10f / toSun.Y), new Vector3(3f, 0.1f, 3f));
+        var lampAt = new Vector3(2f, level + 2f, 0f);
+        if (lamp)
+            scene.Lights.Add(new Light(LightType.Point, lampAt, -Vector3.UnitY, Vector3.One, 60f, 8f, 0f, 0f));
+        if (screen)
+            AddBox(Vector3.Lerp(lampAt, new Vector3(0f, level, 0f), 0.5f), new Vector3(0.4f, 0.4f, 0.4f));
+        var settings = new RenderSettings { TaaEnabled = false, BloomEnabled = false, FogEnabled = false, ClusterEnabled = clustered };
+        settings.GpuDriven.Water.Absorb = 60f;
+        settings.GpuDriven.Water.Simulate = false;
+        var result = Headless.Render(scene, Width, Height, settings, new CameraPose(new Vector3(0f, level + 5f, 0f), 0f, -1.57f), frames: 2);
+        Assert.Equal(0, result.GpuErrors);
+        var i = (Height / 2 * Width + Width / 2) * 4;
+        return result.Pixels[i] + result.Pixels[i + 1] + result.Pixels[i + 2];
+
+        void AddBox(Vector3 center, Vector3 half)
+        {
+            scene.Meshes.Add(BuiltinScenes.Box("occluder", center - half, center + half));
+            scene.Instances.Add(new MeshInstance(scene.Meshes.Count - 1, Matrix4x4.Identity, new Vector4(0.5f, 0.5f, 0.5f, 1f), material));
+        }
+    }
+
+    /// <summary>Pond runtime path (grass, water, mover): managed bytes per frame after warm-up over 120 frames.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PondFramesAllocateNoManagedMemory(bool isReflecting)
     {
         var scene = WaterTests.LoadPond();
         var settings = new RenderSettings();
+        settings.GpuDriven.Water.Reflection = isReflecting;
         using var gpu = GpuDevice.Create(null);
         using var target = new OffscreenTarget(gpu, Width, Height);
         using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
@@ -169,6 +226,66 @@ public sealed unsafe class WaterGpuTests(ITestOutputHelper output)
         output.WriteLine($"managed allocation: {perFrame:F1} bytes/frame over {frames} frames");
         Assert.Equal(0, gpu.ErrorCount);
         Assert.Equal(0.0, perFrame);
+    }
+
+    /// <summary>water.reflection while the camera moves, looks away, dives, the settings change and the passes are made anew (hot reload).</summary>
+    [Fact]
+    public void ReflectionRunsOnlyWhileTheWaterIsSeen()
+    {
+        var scene = WaterTests.LoadPond();
+        var settings = new RenderSettings();
+        using var gpu = GpuDevice.Create(null);
+        using var target = new OffscreenTarget(gpu, Width, Height);
+        using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
+        var camera = scene.DefaultCamera();
+        var water = settings.GpuDriven.Water;
+        Render(camera);
+        Assert.Null(renderer.Reflection);
+        water.Reflection = true;
+        Assert.True(Render(camera));
+        Assert.True(Render(camera with { Position = camera.Position + new Vector3(0.5f, 0f, 0f) }));
+        Assert.False(Render(camera with { Yaw = camera.Yaw + MathF.PI }));
+        Assert.True(Render(camera));
+        Assert.False(Render(camera with { Position = camera.Position with { Y = renderer.GpuDriven.Water!.Patch.Level - 0.1f } }));
+        water.ReflectionDivisor = 1;
+        Assert.True(Render(camera));
+        renderer.DropReflection();
+        Assert.True(Render(camera));
+        water.Reflection = false;
+        Assert.False(Render(camera));
+        Assert.Equal(0, gpu.ErrorCount);
+
+        bool Render(CameraPose pose)
+        {
+            renderer.Render(target, pose, settings, null);
+            return renderer.Reflection is { Active: true };
+        }
+    }
+
+    /// <summary>The reflected grass lies in its own cull output: it draws blades while the main view's counts stay what they are without it.</summary>
+    [Fact]
+    public void ReflectionLeavesTheMainCullAlone()
+    {
+        var with = MainCounts(true, out var mirrored);
+        Assert.Equal(MainCounts(false, out _), with);
+        output.WriteLine($"main {string.Join(' ', with)}, mirrored {string.Join(' ', mirrored)}");
+        Assert.True(mirrored.Sum(count => (long)count) > 100, "no blades in the reflection");
+    }
+
+    private static uint[] MainCounts(bool isReflecting, out uint[] mirrored)
+    {
+        var scene = WaterTests.LoadPond();
+        var settings = new RenderSettings();
+        settings.GpuDriven.Water.Reflection = isReflecting;
+        using var gpu = GpuDevice.Create(null);
+        using var target = new OffscreenTarget(gpu, Width, Height);
+        using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
+        for (var i = 0; i < 4; i++)
+            renderer.Render(target, scene.DefaultCamera(), settings, null);
+        var driven = renderer.GpuDriven;
+        mirrored = renderer.Reflection == null ? [] : ReadBuffer<uint>(gpu, renderer.Reflection.Instances.Counts, driven.Layout.Draws.Length);
+        Assert.Equal(0, gpu.ErrorCount);
+        return ReadBuffer<uint>(gpu, driven.CountBuffer, driven.Layout.Draws.Length);
     }
 
     private static T[] ReadBuffer<T>(GpuDevice gpu, WGPUBufferImpl* source, int count) where T : unmanaged

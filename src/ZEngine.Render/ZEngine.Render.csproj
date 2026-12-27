@@ -9,6 +9,7 @@
   <ItemGroup>
     <!-- WorldPresentation calls StreamedGeometry.MarkVisibleChanged after rebuilding the draw list. -->
     <InternalsVisibleTo Include="ZEngine.Streaming" />
+    <InternalsVisibleTo Include="ZEngine.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Watch="false": WGSL edits hot reload through ShaderLibrary.SourceDirectory (layer 1); dotnet watch must not restart for them. -->

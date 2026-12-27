@@ -130,7 +130,7 @@ public sealed class MeshLodTests : IDisposable
     public void ShadowsAreCoarserInTheFarCascades(float size, int picture, int nearShadow, int farShadow)
     {
         // Views: 0 picture, 1..4 cascades, 5 a lamp. 0.5: the second cascade is one level coarser than the picture.
-        var lod = MeshLodUniforms.From(new MeshLodSettings { Fade = 0f }, Vector3.Zero, 60f, 4);
+        var lod = MeshLodUniforms.From(new MeshLodSettings { Fade = 0f, ShadowBias = 1 }, Vector3.Zero, 60f, 4);
         if (size == 0.5f)
             farShadow = 1;
         Assert.Equal([picture, nearShadow, farShadow, farShadow, farShadow, nearShadow], Enumerable.Range(0, 6).Select(view => Drawn(lod, view, size)));
@@ -143,7 +143,7 @@ public sealed class MeshLodTests : IDisposable
     [Fact]
     public void AForcedLevelIgnoresTheSize()
     {
-        foreach (var (settings, level) in ((MeshLodSettings, int)[])[(new MeshLodSettings { Force = 1 }, 1), (new MeshLodSettings { Force = 3 }, 2), (new MeshLodSettings { Enabled = false, Force = 1 }, 0)])
+        foreach (var (settings, level) in ((MeshLodSettings, int)[])[(new MeshLodSettings { Force = 1, ShadowBias = 1 }, 1), (new MeshLodSettings { Force = 3 }, 2), (new MeshLodSettings { Enabled = false, Force = 1 }, 0)])
         {
             var lod = MeshLodUniforms.From(settings, Vector3.Zero, 60f, 4);
             Assert.False(settings.IsFading);
@@ -289,7 +289,7 @@ public sealed unsafe class MeshLodGpuTests(ITestOutputHelper output)
     public void CullingChangesNothingWithLevelsEither()
     {
         var scene = Rows(Three);
-        var settings = Settings(new MeshLodSettings(), taa: true);
+        var settings = Settings(new MeshLodSettings { ShadowBias = 1 }, taa: true);
         byte[]? first = null;
         foreach (var (cull, occlusion) in (ReadOnlySpan<(bool, bool)>)[(false, false), (true, false), (true, true), (false, true)])
         {

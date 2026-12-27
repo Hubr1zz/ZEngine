@@ -40,7 +40,7 @@ Test-Scope 'src/ZEngine.Analyzers/X.cs' $true 'all' $false
 Test-Scope 'tests/ZEngine.Tests/GpuDrivenTests.cs' $true 'ZEngine.Tests' $true          # an edited GPU test runs
 Test-Scope 'tests/ZEngine.Tests/AudioKit.cs' $true 'Proto.Tests ZEngine.Tests' $false   # linked into Proto.Tests
 Test-Scope 'games/Proto.Tests/Scenes/flat.scene' $true 'all' $false                     # read by other test projects too
-Test-Scope 'testbed/assets/a2_shaft.params', 'games/Empty/assets/x.scene', 'docs/x.md', 'tools/check.ps1' $false '' $false
+Test-Scope 'testbed/assets/a2_shaft.params', 'games/Empty/assets/x.scene', 'assets/decor/models/decor.materials', 'docs/x.md', 'tools/check.ps1' $false '' $false
 Test-Scope 'testbed/assets/particles/x.wgsl' $true 'all' $true                          # no rule: everything
 Test-Scope 'Directory.Build.props' $true 'all' $true
 Test-Scope 'newfolder/X.cs' $true 'all' $true

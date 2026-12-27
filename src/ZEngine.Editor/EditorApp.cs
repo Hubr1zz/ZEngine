@@ -25,6 +25,7 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
     private readonly HierarchyPanel _hierarchy;
     private readonly InspectorPanel _inspector;
     private readonly AssetPanel _assetPanel;
+    private readonly DecorPanel _decorPanel;
     private readonly RegionPanel _regionPanel;
     private readonly NameDialog _nameDialog = new();
     private readonly SceneDialogs _dialogs;
@@ -66,6 +67,7 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
         _hierarchy = new HierarchyPanel(this, Editor);
         _inspector = new InspectorPanel(this, Editor);
         _assetPanel = new AssetPanel(this);
+        _decorPanel = new DecorPanel(this);
         _regionPanel = new RegionPanel(this, Editor);
         _dialogs = new SceneDialogs(this);
         _play = new PlayController(this);
@@ -268,6 +270,8 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
         _shownStreamed = null;
         View.EndStreamed();
         View.Renderer.SetOccluders([]);
+        View.Renderer.ClearMovers();
+        View.Renderer.ResetEmitterShares();
         View.Show(Document.Composed, dragging: false);
         _viewPose = Editor.Camera.Pose;
     }
@@ -521,7 +525,11 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
         }
         if (incomplete)
             return;
-        var added = files.SelectMany(file => MaterialsFile.Sync(scene, file.Path, file.Path)).Distinct(StringComparer.Ordinal).ToArray();
+        var synced = files.Select(file => MaterialsFile.Sync(scene, file.Path, file.Path, DecorLibrary.MaterialsOf(scene.Source!.Of(file), Editor.AssetRoot))).ToArray();
+        var added = synced.SelectMany(sync => sync.Added).Distinct(StringComparer.Ordinal).ToArray();
+        var included = synced.SelectMany(sync => sync.Included).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (included.Length > 0)
+            Editor.Say($"已引用素材库材质：{string.Join("、", included)}");
         if (added.Length > 0)
             Editor.Say($"材质文件补了 {string.Join("、", added)}，先用默认值");
     }
@@ -666,7 +674,7 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
     }
 
     /// <summary>Puts an asset on what is in the middle of the picture.</summary>
-    internal void PlaceInView(AssetEntry entry) => _viewport.PlaceInMiddle(entry.Key);
+    internal void PlaceInView(string assetKey) => _viewport.PlaceInMiddle(assetKey);
 
     internal void Rename(string id, string name)
     {
@@ -760,6 +768,7 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
     public void Dispose()
     {
         DisposePanels();
+        _decorPanel.Dispose();
         Assets.Dispose();
         _surface.Dispose();
         View.Dispose();

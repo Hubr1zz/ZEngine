@@ -94,10 +94,9 @@ public sealed unsafe class InstancedGeometryPass : IRenderPass
             return;
         var graph = context.Graph;
         var depth = new WGPURenderPassDepthStencilAttachment { view = graph.Texture(_layout.Depth.Name).View, depthLoadOp = WGPULoadOp.Load, depthStoreOp = WGPUStoreOp.Store };
-        var spans = _resources.Spans;
         if (_resources.Prepass)
         {
-            var prepass = GpuHelpers.BeginPass(context.Encoder, "instance_card.depth"u8, [], &depth, spans?.Writes(GpuDrivenResources.SpanCards, true, false));
+            var prepass = GpuHelpers.BeginPass(context.Encoder, "instance_card.depth"u8, [], &depth, _resources.SpanWrites(context, GpuDrivenResources.SpanCards, true, false));
             DrawCards(prepass, _depthPipeline);
             GpuHelpers.EndPass(prepass);
         }
@@ -110,7 +109,7 @@ public sealed unsafe class InstancedGeometryPass : IRenderPass
                 continue;
             colors[count++] = new WGPURenderPassColorAttachment { view = graph.Texture(channels[i].Name).View, depthSlice = WGPU.WGPU_DEPTH_SLICE_UNDEFINED, loadOp = WGPULoadOp.Load, storeOp = WGPUStoreOp.Store };
         }
-        var pass = GpuHelpers.BeginPass(context.Encoder, "instance_card.gbuffer"u8, colors[..count], &depth, spans?.Writes(GpuDrivenResources.SpanCards, !_resources.Prepass, true));
+        var pass = GpuHelpers.BeginPass(context.Encoder, "instance_card.gbuffer"u8, colors[..count], &depth, _resources.SpanWrites(context, GpuDrivenResources.SpanCards, !_resources.Prepass, true));
         DrawCards(pass, _resources.Prepass ? _equalPipeline : _testedPipeline);
         GpuHelpers.EndPass(pass);
     }

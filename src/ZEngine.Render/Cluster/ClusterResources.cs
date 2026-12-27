@@ -21,7 +21,8 @@ public struct ClusterUniforms
 
 /// <summary>
 /// GPU side of the <see cref="ClusterGrid"/>: its uniform, cell table and item list, rebuilt and uploaded once per frame
-/// (<see cref="Update"/>) and bound by the lighting pass (lights) and the decal pass (decals).
+/// (<see cref="Update"/>) and bound by the passes whose light loop walks it (lighting, fog, forward objects, the grass
+/// sheet) and by the decal pass (decals). The particle simulation has no storage buffer slot left for it.
 /// </summary>
 public sealed unsafe class ClusterResources : IDisposable
 {
@@ -53,8 +54,27 @@ public sealed unsafe class ClusterResources : IDisposable
     /// <summary>CPU time of the last <see cref="Update"/> (build and upload).</summary>
     public double LastBuildMs { get; private set; }
 
-    /// <summary>Bounding sphere of a light: its range around its position; directional or unlimited lights reach everywhere.</summary>
-    public static ClusterSphere LightSphere(in GpuLight light) => light.Kind == 0 || light.Range <= 0f ? new ClusterSphere(light.Position, 0f) : new ClusterSphere(light.Position, light.Range);
+    /// <summary>
+    /// Bounding sphere of a light: the farther of its range and its range in the fog (light.vol_range, which the froxels
+    /// use instead) around its position; directional or unlimited lights reach everywhere.
+    /// </summary>
+    public static ClusterSphere LightSphere(in GpuLight light) => light.Kind == 0 || light.Range <= 0f ? new ClusterSphere(light.Position, 0f) : new ClusterSphere(light.Position, MathF.Max(light.Range, light.VolRange));
+
+    /// <summary>Layout of the bindings <c>cluster</c>, <c>cluster_cells</c> and <c>cluster_items</c> of cluster.wgsl at <paramref name="first"/> and the two after it.</summary>
+    public static WGPUBindGroupLayoutEntry[] LayoutEntries(uint first, ulong visibility) =>
+    [
+        GpuHelpers.BufferLayout(first, visibility, WGPUBufferBindingType.Uniform),
+        GpuHelpers.BufferLayout(first + 1, visibility, WGPUBufferBindingType.ReadOnlyStorage),
+        GpuHelpers.BufferLayout(first + 2, visibility, WGPUBufferBindingType.ReadOnlyStorage),
+    ];
+
+    /// <summary>The buffers for <see cref="LayoutEntries"/>.</summary>
+    public WGPUBindGroupEntry[] Entries(uint first) =>
+    [
+        GpuHelpers.BufferEntry(first, UniformBuffer, (ulong)sizeof(ClusterUniforms)),
+        GpuHelpers.BufferEntry(first + 1, CellBuffer, CellBufferSize),
+        GpuHelpers.BufferEntry(first + 2, ItemBuffer, ItemBufferSize),
+    ];
 
     /// <summary>Bounding sphere of a decal box: its center and half its diagonal.</summary>
     public static ClusterSphere DecalSphere(in Decal decal)

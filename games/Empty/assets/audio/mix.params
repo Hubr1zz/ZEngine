@@ -6,3 +6,5 @@ audio.volume.effects = 1
 audio.volume.interface = 1
 
 audio.event.creature.foot_down = footstep
+# 漫步的生物歇完起步时会发出 empty.creature.call（EmptyBrain.Call，表现通道的例子）。这个仓库没带叫声，要听到就写：
+# audio.event.empty.creature.call = <sounds/ 里的名字>

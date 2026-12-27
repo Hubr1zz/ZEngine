@@ -14,6 +14,7 @@ struct WaterUniforms {
     edge_fade: f32,         // water.edge_fade (m of depth)
     _pad: u32,
     movers: array<vec4f, 4>,  // xyz centre, w radius
+    reflection: vec4f,      // planar reflection: y reflectivity straight down, z distortion (m per normal tilt)
 }
 
 // Height of mover spheres inside the water column of world (x, z) between the bed b and the surface b + d: the water

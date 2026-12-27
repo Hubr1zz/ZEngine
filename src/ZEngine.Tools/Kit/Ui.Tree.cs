@@ -111,10 +111,11 @@ public sealed unsafe partial class Ui
     public void BeginTiles() => _tileRow = false;
 
     /// <summary>A tile of a grid: icon or picture above its name. Tiles wrap to the next row by themselves.</summary>
-    public UiRow Tile(UiText id, UiText label, UiIcon icon, bool selected = false, UiImage? picture = null, UiTone iconTone = UiTone.Secondary)
+    /// <param name="picture">Filled into the face, which is 0.6 times as high as wide.</param>
+    public UiRow Tile(UiText id, UiText label, UiIcon icon, bool selected = false, UiImage? picture = null, UiTone iconTone = UiTone.Secondary, float widthPoints = TilePoints)
     {
         var style = ImGui.GetStyle();
-        var size = new Vector2(Points(TilePoints), Points(TilePoints * 0.6f) + ImGui.GetTextLineHeight() + Gap(UiSpace.Xs));
+        var size = new Vector2(Points(widthPoints), Points(widthPoints * 0.6f) + ImGui.GetTextLineHeight() + Gap(UiSpace.Xs));
         if (_tileRow)
         {
             ImGui.SameLine();
@@ -130,7 +131,7 @@ public sealed unsafe partial class Ui
             return default;
         var hovered = ImGui.IsItemHovered();
         var list = ImGui.GetWindowDrawList();
-        var face = min + size with { Y = Points(TilePoints * 0.6f) };
+        var face = min + size with { Y = Points(widthPoints * 0.6f) };
         list.AddRectFilled(min, face, Color(ThemeStyle.Mix(Theme.Raised, Theme.TextPrimary, hovered ? 0.08f : 0f)), style.FrameRounding);
         if (picture is { } image)
             list.AddImageRounded(image.Texture, min, face, Vector2.Zero, Vector2.One, Color(Vector4.One), style.FrameRounding);

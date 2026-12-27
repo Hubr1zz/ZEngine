@@ -14,15 +14,18 @@ internal static class Tools
     /// <summary>
     /// Writes the .materials mapping for <paramref name="scene"/>. An existing file is read leniently: hand-written
     /// row / row2 / row2_weight / shading / t / a / emissive / emissive_color / emissive_kind are kept, avg_color is refreshed, missing keys are added.
+    /// Its include lines stay, and a material an included file has gets no entry unless the file already had one.
     /// </summary>
-    public static int ImportMaterials(Scene scene, string outFile, Palette palette)
+    /// <param name="root">The content root the include lines are relative to; null: the working directory.</param>
+    public static int ImportMaterials(Scene scene, string outFile, Palette palette, string? root)
     {
         var path = Path.GetFullPath(outFile);
         ParamFile? existing = null;
         if (File.Exists(path))
             existing = ParamFile.Load(path);
-        var entries = MaterialsFile.Import(scene, existing, palette, Console.Out);
-        File.WriteAllText(path, MaterialsFile.Write(entries));
+        var includes = existing == null ? [] : MaterialsFile.Includes(existing);
+        var entries = MaterialsFile.Import(scene, existing, palette, Console.Out, MaterialsLibrary.Load(includes, root ?? "", path));
+        File.WriteAllText(path, MaterialsFile.Write(entries, includes));
         var mode = existing == null ? "new file" : "merged with existing";
         Console.WriteLine($"materials: wrote {entries.Count} material(s) ({mode}) -> {path}");
         return ExitCodes.Success;

@@ -6,12 +6,12 @@ using ZEngine.Simulation;
 namespace ZEngine.Streaming;
 
 /// <summary>
-/// The point and spot lights of a streamed world that the game has moved, dimmed or switched off (<see cref="IGame.ChangeLights"/>).
+/// The point and spot lights of a streamed world that the game has moved, dimmed or switched off (<see cref="IPresentation.Light"/>).
 /// They shine where they are now, whether or not the cell they are written in is loaded, and the indirect light follows them
-/// near the camera (<see cref="GiWindow"/>). Per frame: <see cref="Begin"/>, <see cref="Set"/> for each, <see cref="End"/>;
+/// near the camera (<see cref="GiWindow"/>). Each time the game is asked: <see cref="Begin"/>, <see cref="Set"/> for each, <see cref="End"/>;
 /// a light that is not set is as in the scene text. A steady frame allocates nothing.
 /// </summary>
-public sealed class WorldLights(WorldContent content, TextWriter log) : ILightChanges
+public sealed class WorldLights(WorldContent content, TextWriter log)
 {
     private sealed class Entry(Light baked, Light? glow)
     {

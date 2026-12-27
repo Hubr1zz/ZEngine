@@ -10,7 +10,8 @@ namespace ZEngine.Runtime;
 /// <summary>
 /// Sound of a window run: opens the playback device (or the silent null backend), loads the <c>audio/</c> folder of the
 /// game's assets (<c>sounds/*.sound</c>, <c>mix.params</c>) and the sounds of the other content folders, takes zones and
-/// sources from the scene's components, turns the events of each tick into sounds and follows the camera. The texts hot
+/// sources from the scene's components and follows the camera; the events of each tick reach <see cref="System"/> through
+/// the play session's <see cref="Presentation"/>. The texts hot
 /// reload; a file with an error is reported as <c>file:line: problem</c> and the previous version stays.
 /// </summary>
 public sealed class AudioHost : IDisposable
@@ -62,9 +63,6 @@ public sealed class AudioHost : IDisposable
         var audio = AudioScene.From(scene);
         Console.WriteLine($"audio: {audio.Reverbs.Length} reverb and {audio.Echoes.Length} echo zone(s), {audio.Sources.Length} source(s)");
     }
-
-    /// <summary>The sounds of the tick <paramref name="world"/> just ran.</summary>
-    public void AfterTick(World world) => CreatureSounds.Post(world, System);
 
     /// <summary>Once per frame, after the ticks: the camera is the listener.</summary>
     public void Update(CameraPose camera, double deltaSeconds, bool paused)

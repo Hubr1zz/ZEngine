@@ -1,8 +1,12 @@
-// 受光 shared by the lighting pass (deferred) and forward objects (D32, D35), after common.wgsl and scene_common.wgsl:
-// what reaches a surface point from each light (direction, attenuation, shadow maps with PCF / PCSS) and, for forward
-// objects, the summed direct light and 受光量. Uses only the scene bind group (group 0). The cookie, the probes and the
-// ambient floor are in scene_common.wgsl; screen-space AO, capsules, the contact shadow and the cluster walk stay in
-// lighting.wgsl (they read the G-buffer side of the frame).
+// 受光: what one light gives one point, the only place it is written. After common.wgsl and scene_common.wgsl. Which
+// lights to walk is in cluster.wgsl (lights_at, lights_near). Every light loop of the engine is built from this file:
+//   surfaces (lighting.wgsl, shade_surface.wgsl of forward objects, the grass sheet): light_reach (direction, range window / d²,
+//     cone) x cookie (scene_common.wgsl) x light_shadow (shadow maps with a normal offset, PCF / PCSS) x the caller's N·L;
+//   volumes (froxel_inject.wgsl, particles): volume_light for a point or spot light (the same falloff, one shadow-map
+//     comparison, cookie), cascade_visibility for the main light, x the caller's phase function. No normal, no filter.
+// Both ends call light_falloff and local_texel, so a lamp reaches the air as far as the wall beside it.
+// Uses the scene bind group (group 0) only. The probes and the ambient floor are in
+// scene_common.wgsl; screen-space AO, capsules and the contact shadow stay in lighting.wgsl (they read the G-buffer).
 
 // 16-point Poisson disk (unit radius).
 var<private> POISSON: array<vec2f, 16> = array<vec2f, 16>(
@@ -68,7 +72,7 @@ fn sample_cascade(c: u32, p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
 // Main light shadow factor; blends linearly into the next cascade over the last 10% of each cascade and fades to lit
 // over the last 10% of the last one.
 fn main_shadow(p: vec3f, n: vec3f, view_depth: f32, rotation: vec2f) -> f32 {
-    let c = cascade_index(view_depth);
+    let c = cascade_at(p, view_depth);
     if (c >= shadow.cascade_count) {
         return 1.0;
     }
@@ -90,18 +94,32 @@ fn main_shadow(p: vec3f, n: vec3f, view_depth: f32, rotation: vec2f) -> f32 {
     return mix(s, next, f);
 }
 
-fn local_shadow(light: Light, p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
-    let dist = length(p - light.position);
-    let offset_p = p + n * (shadow.offset_per_texel * light.shadow_texel_per_meter * dist);
+// Where a local light's shadow map shows p: q = (uv, depth) in that layer of shadow.local, q.z < 0 = outside of it.
+struct LocalShadowTexel {
+    q: vec3f,
+    layer: u32,
+}
+
+fn local_texel(light: Light, at: vec3f) -> LocalShadowTexel {
     var layer = light.shadow_layer;
     if (light.kind == 1u) {
-        layer = layer + cube_face(offset_p - light.position);
+        layer = layer + cube_face(at - light.position);
     }
-    let q = project(local_view_proj[layer], offset_p);
-    if (q.z < 0.0) {
+    return LocalShadowTexel(project(local_view_proj[layer], at), layer);
+}
+
+// For a surface: looked up a little off it along its normal, further where a texel of the map covers more of it.
+fn local_shadow_texel(light: Light, p: vec3f, n: vec3f) -> LocalShadowTexel {
+    let dist = length(p - light.position);
+    return local_texel(light, p + n * (shadow.offset_per_texel * light.shadow_texel_per_meter * dist));
+}
+
+fn local_shadow(light: Light, p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
+    let texel = local_shadow_texel(light, p, n);
+    if (texel.q.z < 0.0) {
         return 1.0;
     }
-    return pcf(shadow_local, layer, q.xy, q.z, shadow.pcf_radius / shadow.local_size, rotation);
+    return pcf(shadow_local, texel.layer, texel.q.xy, texel.q.z, shadow.pcf_radius / shadow.local_size, rotation);
 }
 
 // Direction from p toward a light and how much of it arrives: 1 for a directional light, else the range window over
@@ -111,22 +129,85 @@ struct LightReach {
     atten: f32,
 }
 
-fn light_reach(light: Light, p: vec3f) -> LightReach {
+// The falloff itself. range: where the window closes (0 = never); nearest2: the smallest d² counted, which keeps 1 / d²
+// finite at the light; body2: size² of a glowing body, which flattens the peak (0 = a point).
+fn light_falloff(light: Light, p: vec3f, range: f32, nearest2: f32, body2: f32) -> LightReach {
     var l: vec3f;
     var atten = 1.0;
     if (light.kind == 0u) {
         l = -light.direction;
     } else {
         let to_light = light.position - p;
-        let d2 = max(dot(to_light, to_light), 1e-4);
+        let d2 = max(dot(to_light, to_light), nearest2);
         let dist = sqrt(d2);
         l = to_light / dist;
-        atten = range_window(dist, light.range) / (d2 + light.size * light.size);
+        atten = range_window(dist, range) / (d2 + body2);
         if (light.kind == 2u) {
             atten = atten * smoothstep(light.outer_cos, light.inner_cos, dot(-l, light.direction));
         }
     }
     return LightReach(l, atten);
+}
+
+// Surfaces: light.range and the light's size, down to 1 cm from the light.
+fn light_reach(light: Light, p: vec3f) -> LightReach {
+    return light_falloff(light, p, light.range, 1e-4, light.size * light.size);
+}
+
+// Volumes: down to 10 cm (a sample inside a lamp would outshine the picture). The fog passes light.vol_range and no
+// size, the particles light.range and light.size.
+fn volume_reach(light: Light, p: vec3f, range: f32, size: f32) -> LightReach {
+    return light_falloff(light, p, range, 0.01, size * size);
+}
+
+// light.vol_range, or light.range when it is not set.
+fn volume_range(light: Light) -> f32 {
+    if (light.vol_range > 0.0) {
+        return light.vol_range;
+    }
+    return light.range;
+}
+
+// Main light visibility of a point in the air: one hardware 2x2 comparison in cascade c (cascade_at or cascade_index
+// of the point, the caller's choice), 1 beyond the cascades.
+fn cascade_visibility(c: u32, p: vec3f) -> f32 {
+    if (c >= shadow.cascade_count) {
+        return 1.0;
+    }
+    let q = project(shadow.cascade_view_proj[c], p);
+    if (q.z < 0.0) {
+        return 1.0;
+    }
+    return textureSampleCompareLevel(shadow_cascades, shadow_sampler, q.xy, c, q.z);
+}
+
+// Point / spot light visibility of a point in the air: one comparison; outside a spot's frustum is outside its cone.
+fn local_visibility(light: Light, p: vec3f) -> f32 {
+    let texel = local_texel(light, p);
+    if (texel.q.z < 0.0) {
+        return select(1.0, 0.0, light.kind == 2u);
+    }
+    return textureSampleCompareLevel(shadow_local, shadow_sampler, texel.q.xy, texel.layer, texel.q.z);
+}
+
+// What a point or spot light gives a point in the air, before the phase function: the direction toward it, the falloff
+// and visibility x cookie (1 for a light without a shadow map; not looked up where the falloff is 0).
+struct VolumeLight {
+    l: vec3f,
+    atten: f32,
+    visibility: f32,
+}
+
+fn volume_light(index: u32, light: Light, p: vec3f, range: f32, size: f32) -> VolumeLight {
+    let reach = volume_reach(light, p, range, size);
+    var visibility = 1.0;
+    if (reach.atten > 0.0 && light.shadowed != 0u) {
+        visibility = local_visibility(light, p);
+        if (light.kind == 2u) {
+            visibility = visibility * cookie(index, light, p);
+        }
+    }
+    return VolumeLight(reach.l, reach.atten, visibility);
 }
 
 // Shadow-map factor of a light at a surface point with normal n: the cascades (PCSS) for a directional light, its own
@@ -139,28 +220,4 @@ fn light_shadow(light: Light, p: vec3f, n: vec3f, view_depth: f32, rotation: vec
         return main_shadow(p, n, view_depth, rotation);
     }
     return local_shadow(light, p, n, rotation);
-}
-
-// Forward objects: direct light on a surface point, the sum over all lights of color x intensity x exposure x
-// attenuation x cookie x N·L x shadow (every light of the frame: forward objects do not walk the cluster grid yet).
-fn surface_direct_light(p: vec3f, n: vec3f, rotation: vec2f) -> vec3f {
-    let view_depth = dot(p - frame.camera_pos, shadow.camera_forward);
-    var sum = vec3f(0.0);
-    for (var i = 0u; i < frame.light_count; i = i + 1u) {
-        let light = lights[i];
-        let reach = light_reach(light, p);
-        let ndl = max(dot(n, reach.l), 0.0);
-        if (ndl <= 0.0 || reach.atten <= 0.0) {
-            continue;
-        }
-        let s = light_shadow(light, p, n, view_depth, rotation);
-        sum = sum + light.color * (light.intensity * frame.exposure * reach.atten * cookie(i, light, p)) * (ndl * s);
-    }
-    return sum;
-}
-
-// Forward objects: 受光量 of a surface point, the lighting pass's amount without its screen-space terms: luminance of
-// the direct light plus the probes' indirect light and the ambient floor.
-fn surface_light_amount(p: vec3f, n: vec3f, rotation: vec2f) -> f32 {
-    return luminance(surface_direct_light(p, n, rotation)) + sample_probes(p, n, true).irradiance + luminance(frame.ambient);
 }

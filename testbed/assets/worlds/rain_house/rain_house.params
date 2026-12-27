@@ -111,6 +111,7 @@ rain.puddle_flat = 0.35
 rain.puddle_noise = 0.6
 rain.puddle_noise_scale = 1.2
 rain.puddle_darken = 0.15
+rain.ripples = 0.7 0.6 0.05
 rain.drops = 0.5 0.012
 rain.drop_slide = 0.05
 rain.drip_drop = 0.5
@@ -118,6 +119,8 @@ rain.drip_rate = 6
 rain.drip_type = drip
 rain.fall_type = rain
 rain.fall_rate = 6000
+# Droplets of the falling rain: how many and how large, times what the particle types say (sliders of the 天气 panel).
+rain.splash_ground = 1 1
 rain.moisture_wet = 0.7 0.3 0.8
 rain.moisture_dry = 0.4
 wet.darken = 0.35

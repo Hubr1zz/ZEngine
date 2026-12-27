@@ -9,7 +9,7 @@ internal sealed class WaterFeature : IRenderFeature
 {
     public string Name => "water";
 
-    public void AddPasses(RenderFeatureContext context) => context.Add(RenderStage.Forward, () => new WaterPass(context.GpuDriven, context.Scene, context.Shadows, context.Froxels, context.Layout));
+    public void AddPasses(RenderFeatureContext context) => context.Add(RenderStage.Forward, () => new WaterPass(context.GpuDriven, context.Scene, context.Shadows, context.Froxels, context.Rain, context.Cluster, context.Layout));
 }
 
 /// <summary>

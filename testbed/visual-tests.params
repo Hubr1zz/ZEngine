@@ -48,7 +48,7 @@ scene.meadow.camera = default
 scene.meadow.size = 1280x720
 scene.meadow.frames = 60
 scene.meadow.seed = 1
-scene.meadow.content = testbed/assets/meadow testbed/assets/palettes testbed/greybox/gen_meadow.py
+scene.meadow.content = testbed/assets/meadow testbed/assets/palettes testbed/greybox/gen_meadow.py testbed/dressing/gen_common.py
 
 scene.pond.scene = testbed/assets/pond/pond.scene
 scene.pond.params = testbed/assets/pond/pond.params
@@ -56,7 +56,7 @@ scene.pond.camera = default
 scene.pond.size = 1280x720
 scene.pond.frames = 120
 scene.pond.seed = 1
-scene.pond.content = testbed/assets/pond testbed/assets/palettes testbed/greybox/gen_meadow.py
+scene.pond.content = testbed/assets/pond testbed/assets/palettes testbed/greybox/gen_meadow.py testbed/dressing/gen_common.py
 
 scene.three_rooms.scene = testbed/assets/worlds/three_rooms/three_rooms.world
 scene.three_rooms.params = testbed/assets/worlds/three_rooms/three_rooms.params

@@ -21,6 +21,9 @@ public sealed record ParticleEmitter(string Name, string Type, EmitterShape Shap
 
     /// <summary>Height at which its particles end, seen by the camera or not.</summary>
     public float Floor { get; init; } = NoFloor;
+
+    /// <summary>Up to how many times the counts of its type's hit list may spawn (<see cref="ParticlePass.SetHitScale"/>): so many times the slots.</summary>
+    public int HitBlocks { get; init; } = 1;
 }
 
 public enum WindShape
@@ -54,7 +57,7 @@ public sealed record ParticleCollider(string Name, ColliderKind Kind, Vector3 A,
 public sealed class ParticleScene
 {
     public const string Prefix = "particle.";
-    /// <summary>Most slots one type's pool may have (all its emitters together).</summary>
+    /// <summary>Most slots one type's pool may have: all its emitters together, with a hit list also the hit records and the slots of its types.</summary>
     public const int MaxSlotsPerType = 1 << 20;
     public const int MaxWinds = 64;
     public const int MaxColliders = 64;
@@ -80,9 +83,14 @@ public sealed class ParticleScene
     public int Capacity(ParticleEmitter emitter) => (int)MathF.Ceiling(emitter.Rate * Types[emitter.Type].MaxLifetime);
 
     /// <summary>32-bit emitter seed: FNV-1a of the name, mixed with the run seed.</summary>
-    public uint EmitterSeed(ParticleEmitter emitter)
+    public uint EmitterSeed(ParticleEmitter emitter) => SeedOf(emitter.Name);
+
+    /// <summary>The same for the particles that <paramref name="hit"/> spawns where those of <paramref name="type"/> hit.</summary>
+    public uint HitSeed(ParticleType type, ParticleHit hit) => SeedOf($"{type.Name}.{hit.Type.Name}");
+
+    private uint SeedOf(string name)
     {
-        var hash = Fnv1a64.Hash(emitter.Name) ^ (Seed * 0x9E3779B97F4A7C15UL);
+        var hash = Fnv1a64.Hash(name) ^ (Seed * 0x9E3779B97F4A7C15UL);
         return (uint)(hash ^ (hash >> 32));
     }
 
@@ -148,7 +156,10 @@ public sealed class ParticleScene
         }
         foreach (var group in Emitters.GroupBy(e => e.Type))
         {
+            var hits = Types[group.Key].Hits;
             var slots = group.Sum(e => (long)Capacity(e));
+            if (hits.Count > 0)
+                slots *= 2 + hits.Sum(h => h.Count) * group.Max(e => e.HitBlocks);
             if (slots > MaxSlotsPerType)
                 throw new FormatException($"particle type '{group.Key}': {slots} slots exceed {MaxSlotsPerType} (lower the emitter rates)");
         }

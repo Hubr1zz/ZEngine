@@ -189,6 +189,13 @@ public sealed unsafe class FroxelResources : IDisposable
     /// <summary>Drops the history: the next frame converges again.</summary>
     public void InvalidateHistory() => _historyValid = false;
 
+    /// <summary>Drops the history of a volume that is not drawn now: when it is again, it starts from one noisy frame, not from the cost of converging.</summary>
+    internal void Pause()
+    {
+        _historyValid = false;
+        _isFadingIn = true;
+    }
+
     /// <summary>Halton(2, 3, 5) point <paramref name="index"/> (1-based) moved to [-0.5, 0.5)³.</summary>
     public static Vector3 Jitter(int index) => new(Halton(index, 2) - 0.5f, Halton(index, 3) - 0.5f, Halton(index, 5) - 0.5f);
 

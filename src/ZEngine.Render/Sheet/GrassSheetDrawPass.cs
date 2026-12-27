@@ -8,25 +8,29 @@ namespace ZEngine.Render;
 /// blades, relief ground and plain, near things first. With sheet.msaa = 4 picture and depth are copied into 4x
 /// multisampled targets first, the grass is drawn there, and the result is resolved back into <c>hdr.fog</c> and
 /// <c>depth</c> (nearest sample), so water and particles that follow are hidden by the grass. The deferred objects
-/// themselves keep one sample per pixel: their outlines against each other are left to SMAA or TAA.
+/// themselves keep one sample per pixel: their outlines against each other are left to SMAA or TAA. Lights besides the main
+/// one (sheet_light.wgsl) need pipelines of their own, made when such a light first shows up: without one the grass costs and
+/// looks the same as if they did not exist.
 /// </summary>
 public sealed unsafe class GrassSheetDrawPass : IRenderPass
 {
     private const string Color = FogApplyPass.Output;
     private const string Depth = RenderStages.Depth;
 
+    private static readonly string[] _shaders = ["common.wgsl", "scene_common.wgsl", "shade_light.wgsl", "shade_palette.wgsl", "transmission.wgsl", "cluster.wgsl", "shade_fog.wgsl", "sheet_common.wgsl", "sheet_blade.wgsl", "sheet_root.wgsl", "sheet_light.wgsl", "sheet_draw.wgsl"];
+
     private readonly GrassSheetResources _sheet;
     private readonly SceneResources _scene;
     private readonly ShadowResources _shadows;
     private readonly FroxelResources _froxels;
+    private readonly ClusterResources _cluster;
     private readonly string[] _reads;
     private SceneBindings? _bindings;
-    private DrawPipelines? _single;
-    private DrawPipelines? _multisampled;
+    private DrawPipelines? _plain;
+    private DrawPipelines? _lit;
     private ScreenStep? _sky;
     private ScreenStep? _fill;
     private ScreenStep? _resolveDepth;
-    private WGPUShaderModuleImpl* _shader;
     private WGPUBindGroupLayoutImpl* _layout;
     private WGPUPipelineLayoutImpl* _pipelineLayout;
     private WGPUBindGroupImpl* _group;
@@ -36,12 +40,13 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
     private int _sheetGeneration = -1;
     private int _froxelGeneration = -1;
 
-    public GrassSheetDrawPass(GrassSheetResources sheet, SceneResources scene, ShadowResources shadows, FroxelResources froxels)
+    public GrassSheetDrawPass(GrassSheetResources sheet, SceneResources scene, ShadowResources shadows, FroxelResources froxels, ClusterResources cluster)
     {
         _sheet = sheet;
         _scene = scene;
         _shadows = shadows;
         _froxels = froxels;
+        _cluster = cluster;
         _reads = [.. SceneBindings.Reads, Color, Depth];
     }
 
@@ -57,7 +62,6 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
         var fragment = WGPU.WGPUShaderStage_Fragment;
         var both = WGPU.WGPUShaderStage_Vertex | fragment;
         _bindings = new SceneBindings(graph, _scene, _shadows, "sheet_draw");
-        _shader = gpu.CreateShader("sheet_draw.wgsl", string.Concat(new[] { "common.wgsl", "scene_common.wgsl", "shade_fog.wgsl", "sheet_common.wgsl", "sheet_blade.wgsl", "sheet_root.wgsl", "sheet_draw.wgsl" }.Select(ShaderLibrary.Load)));
         _layout = GpuHelpers.CreateBindGroupLayout(gpu, "sheet_draw.bgl",
         [
             GpuHelpers.BufferLayout(0, both, WGPUBufferBindingType.Uniform),
@@ -70,10 +74,12 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
             GpuHelpers.BufferLayout(7, WGPU.WGPUShaderStage_Vertex, WGPUBufferBindingType.ReadOnlyStorage),
             GpuHelpers.Texture3DLayout(8, fragment),
             GpuHelpers.SamplerLayout(9, fragment),
+            GpuHelpers.BufferLayout(10, fragment, WGPUBufferBindingType.Uniform),
+            GpuHelpers.BufferLayout(11, fragment, WGPUBufferBindingType.ReadOnlyStorage),
+            GpuHelpers.BufferLayout(12, fragment, WGPUBufferBindingType.ReadOnlyStorage),
         ]);
         _pipelineLayout = GpuHelpers.CreatePipelineLayout(gpu, "sheet_draw.layout", [(nint)_bindings.Layout, (nint)_layout]);
-        _single = new DrawPipelines(gpu, _pipelineLayout, _shader, 1);
-        _multisampled = new DrawPipelines(gpu, _pipelineLayout, _shader, 4);
+        _plain = new DrawPipelines(gpu, _pipelineLayout, false);
 
         var screen = ShaderLibrary.Load("sheet_screen.wgsl");
         var depthInput = GpuHelpers.TextureLayout(1, fragment, WGPUTextureSampleType.Depth);
@@ -92,6 +98,7 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
         var multisampled = _sheet.Samples > 1;
         if (_graphGeneration != graph.Generation || _sheetGeneration != _sheet.Generation || _froxelGeneration != _froxels.Generation || multisampled != (_color != null))
             Rebuild(graph, multisampled);
+        var pipelines = HasOtherLights(_shadows.Frame) ? _lit ?? CreateLit(graph.Gpu) : _plain!;
         var color = graph.Texture(Color).View;
         var depth = graph.Texture(Depth).View;
 
@@ -103,7 +110,7 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
         {
             var direct = DepthAttachment(depth, WGPULoadOp.Load);
             pass = GpuHelpers.BeginPass(context.Encoder, "sheet_draw"u8, [ColorAttachment(color, WGPULoadOp.Load, WGPUStoreOp.Store)], &direct, context.SpanWrites(false, true));
-            Draw(graph, pass, _single!);
+            Draw(graph, pass, pipelines.Single);
             GpuHelpers.EndPass(pass);
             return;
         }
@@ -116,7 +123,7 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
         var resolved = ColorAttachment(_color.View, WGPULoadOp.Load, WGPUStoreOp.Discard);
         resolved.resolveTarget = color;
         pass = GpuHelpers.BeginPass(context.Encoder, "sheet_draw"u8, [resolved], &samples);
-        Draw(graph, pass, _multisampled!);
+        Draw(graph, pass, pipelines.Multisampled);
         GpuHelpers.EndPass(pass);
         var nearest = DepthAttachment(depth, WGPULoadOp.Clear);
         pass = GpuHelpers.BeginPass(context.Encoder, "sheet_depth"u8, [], &nearest, context.SpanWrites(false, true));
@@ -124,7 +131,21 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
         GpuHelpers.EndPass(pass);
     }
 
-    private void Draw(RenderGraph graph, WGPURenderPassEncoderImpl* pass, DrawPipelines pipelines)
+    private DrawPipelines CreateLit(GpuDevice gpu) => _lit = new DrawPipelines(gpu, _pipelineLayout, true);
+
+    // Any light but the main one, which the look of the sheet is made for.
+    private static bool HasOtherLights(ShadowFrame frame)
+    {
+        for (var i = 0u; i < frame.LightCount; i++)
+        {
+            if (i != frame.Uniforms.MainLight && frame.Lights[i].Intensity > 0f)
+                return true;
+        }
+        return false;
+    }
+
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    private void Draw(RenderGraph graph, WGPURenderPassEncoderImpl* pass, SampledPipelines pipelines)
     {
         WGPU.RenderPassEncoderSetBindGroup(pass, 0, _bindings!.Group(graph), 0, null);
         WGPU.RenderPassEncoderSetBindGroup(pass, 1, _group, 0, null);
@@ -177,6 +198,9 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
             GpuHelpers.BufferEntry(7, _sheet.BladeBuffer, _sheet.BladeBytes),
             GpuHelpers.TextureEntry(8, _froxels.IntegratedView),
             GpuHelpers.SamplerEntry(9, _froxels.Sampler),
+            GpuHelpers.BufferEntry(10, _cluster.UniformBuffer, (ulong)sizeof(ClusterUniforms)),
+            GpuHelpers.BufferEntry(11, _cluster.CellBuffer, _cluster.CellBufferSize),
+            GpuHelpers.BufferEntry(12, _cluster.ItemBuffer, _cluster.ItemBufferSize),
         ]);
         _graphGeneration = graph.Generation;
         _sheetGeneration = _sheet.Generation;
@@ -194,8 +218,8 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
     public void Dispose()
     {
         ReleaseTargets();
-        _single?.Dispose();
-        _multisampled?.Dispose();
+        _plain?.Dispose();
+        _lit?.Dispose();
         _sky?.Dispose();
         _fill?.Dispose();
         _resolveDepth?.Dispose();
@@ -208,17 +232,40 @@ public sealed unsafe class GrassSheetDrawPass : IRenderPass
         if (_layout != null)
             WGPU.BindGroupLayoutRelease(_layout);
         _layout = null;
-        if (_shader != null)
-            WGPU.ShaderModuleRelease(_shader);
-        _shader = null;
         _bindings?.Dispose();
         _bindings = null;
     }
 
-    /// <summary>The four pipelines of sheet_draw.wgsl for one sample count.</summary>
+    /// <summary>sheet_draw.wgsl with or without the lights besides the main one, for both sample counts.</summary>
     private sealed class DrawPipelines : IDisposable
     {
-        public DrawPipelines(GpuDevice gpu, WGPUPipelineLayoutImpl* layout, WGPUShaderModuleImpl* shader, int samples)
+        private WGPUShaderModuleImpl* _shader;
+
+        public DrawPipelines(GpuDevice gpu, WGPUPipelineLayoutImpl* layout, bool lights)
+        {
+            var source = string.Concat(_shaders.Select(ShaderLibrary.Load));
+            _shader = gpu.CreateShader(lights ? "sheet_draw.lights.wgsl" : "sheet_draw.wgsl", source + (lights ? "\nconst SHEET_LIGHTS = true;\n" : "\nconst SHEET_LIGHTS = false;\n"));
+            Single = new SampledPipelines(gpu, layout, _shader, 1);
+            Multisampled = new SampledPipelines(gpu, layout, _shader, 4);
+        }
+
+        public SampledPipelines Single { get; }
+        public SampledPipelines Multisampled { get; }
+
+        public void Dispose()
+        {
+            Single.Dispose();
+            Multisampled.Dispose();
+            if (_shader != null)
+                WGPU.ShaderModuleRelease(_shader);
+            _shader = null;
+        }
+    }
+
+    /// <summary>The four pipelines of one shader module for one sample count.</summary>
+    private sealed class SampledPipelines : IDisposable
+    {
+        public SampledPipelines(GpuDevice gpu, WGPUPipelineLayoutImpl* layout, WGPUShaderModuleImpl* shader, int samples)
         {
             Floor = Create(gpu, layout, shader, samples, "vs_floor", "fs_floor");
             Blades = Create(gpu, layout, shader, samples, "vs_blade", "fs_blade");

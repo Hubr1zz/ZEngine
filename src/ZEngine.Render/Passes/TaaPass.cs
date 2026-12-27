@@ -94,6 +94,7 @@ public sealed unsafe class TaaPass : IRenderPass
         Draw(context, _sharpenPipeline, (WGPUBindGroupImpl*)_sharpenGroups[write], output, "taa_sharpen"u8, WGPU.WGPU_QUERY_SET_INDEX_UNDEFINED, GpuTimer.TaaEnd);
     }
 
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     private static void Draw(in PassContext context, WGPURenderPipelineImpl* pipeline, WGPUBindGroupImpl* group, WGPUTextureViewImpl* target, ReadOnlySpan<byte> label, uint timerBegin, uint timerEnd)
     {
         WGPUPassTimestampWrites* timestamps = null;

@@ -20,7 +20,7 @@ namespace ZEngine.Streaming;
 internal static class RegionBuilder
 {
     /// <summary>Change when the same region should give different cells or the file layout changes: rebuilds every cache.</summary>
-    public const int Version = 6;
+    public const int Version = 7;
 
     private sealed class Part
     {

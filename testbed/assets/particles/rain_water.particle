@@ -1,0 +1,35 @@
+# Drops of a storm that only show where they strike the water (rain.storm_water_type, docs/雨淋潮湿.md 13.1): far more of
+# them than of the falling ones. They start just above the surface and are not drawn themselves.
+spawn = lifetime size velocity brightness
+# As long as the longest splash of the hit list: the next drop of the same slot would cut it off.
+spawn.lifetime.min = 0.6
+spawn.lifetime.max = 0.6
+spawn.size.min = 0.003
+spawn.size.max = 0.003
+spawn.velocity.base = 0 -9 0
+spawn.velocity.jitter = 0 0 0
+spawn.brightness.min = 0.4
+spawn.brightness.max = 1.2
+
+# The water itself ends them (their emitter's floor is the rain map); a hit list needs a collide module.
+collide = colliders
+collide.colliders.response = die
+
+# The column of water that shoots up, the crown around it and the droplets it throws.
+hit = jet_water crown_water splash_water
+hit.jet_water.count = 1
+hit.jet_water.on = water
+hit.crown_water.count = 1
+hit.crown_water.on = water
+hit.splash_water.count = 5
+hit.splash_water.on = water
+
+render = streak light
+render.streak.stretch = 0
+render.streak.min_px = 0
+render.streak.soft_depth = 0.01
+render.streak.reactive = 0
+render.light.row = atmosphere
+render.light.brightness = 0
+render.light.phase_g = 0
+render.light.ambient = 0

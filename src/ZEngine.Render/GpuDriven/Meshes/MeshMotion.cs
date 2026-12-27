@@ -1,4 +1,5 @@
 using System.Numerics;
+using Roslyn.Utilities;
 
 namespace ZEngine.Render;
 
@@ -104,6 +105,7 @@ public sealed class MeshMotionTable
     /// next frame on. <paramref name="teleport"/>: it did not travel there, so that frame gives it no motion. Returns
     /// true when this made the instance dynamic.
     /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public bool Move(int instance, uint slot, in Matrix4x4 world, bool teleport)
     {
         var index = _indexOf[instance];
@@ -111,7 +113,7 @@ public sealed class MeshMotionTable
         if (added)
         {
             if (Count == MeshMotionMath.MaxDynamic)
-                throw new InvalidOperationException($"mesh motion: more than {MeshMotionMath.MaxDynamic} moving instances");
+                ThrowTooMany();
             if (Count == Capacity)
                 Grow();
             index = Count++;
@@ -135,6 +137,7 @@ public sealed class MeshMotionTable
     /// previous frame and remembers what this frame draws. Returns false when nothing changed; else
     /// <paramref name="first"/> and <paramref name="count"/> give the range of <see cref="Previous"/> to upload.
     /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public bool Advance(out int first, out int count)
     {
         first = 0;
@@ -173,6 +176,9 @@ public sealed class MeshMotionTable
         count = high - low + 1;
         return true;
     }
+
+    // Outside Move, so that the message is only built when it is thrown.
+    private static void ThrowTooMany() => throw new InvalidOperationException($"mesh motion: more than {MeshMotionMath.MaxDynamic} moving instances");
 
     private void Grow()
     {

@@ -49,5 +49,14 @@ public sealed class WaterPatch
     /// <summary>Initial water depth per cell (level - bed, at least 0).</summary>
     public float[] Depth { get; }
 
+    /// <summary>Whether the water at rest covers world (x, z) (nearest cell).</summary>
+    public bool Covers(float x, float z)
+    {
+        var q = (new Vector2(x, z) - Origin) / CellSize;
+        if (q.X < 0f || q.Y < 0f || q.X >= Resolution || q.Y >= Resolution)
+            return false;
+        return Depth[(int)q.Y * Resolution + (int)q.X] > 0f;
+    }
+
     public Vector2 CellCenter(int i, int j) => Origin + new Vector2(i + 0.5f, j + 0.5f) * CellSize;
 }

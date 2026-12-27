@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using ZEngine.Core;
 using ZEngine.Render;
 using ZEngine.Simulation;
+using ZEngine.Tools;
 
 namespace ZEngine.Tests;
 
@@ -45,6 +47,95 @@ public sealed class RainTests
         Assert.Equal(RainScene.FallName, fall.Name);
         Assert.Equal(follow, fall.Floor == ParticleEmitter.RainMapFloor);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStormAddsItsDropsInTheSamePlace(bool follow)
+    {
+        var settings = new RainSettings { Enabled = true, FallType = "rain", StormType = "dust", DripType = "", FallFollow = follow, FallRate = 1000f, Storm = new RainStorm(0.7f, 5f, 1f, 0f, 0f, 0f) };
+        var map = RainMap.Build(new Scene("test"), settings);
+        var particles = RainScene.AddEmitters(new ParticleScene { Types = new Dictionary<string, ParticleType>(), Emitters = [] }, map, settings, Path.Combine(TestRepo.Root, "testbed/assets/particles"));
+        Assert.Equal(2, particles.Emitters.Count);
+        Assert.Equal(particles.Emitters[0] with { Name = RainScene.StormName, Type = "dust", Rate = 4000f }, particles.Emitters[1]);
+        Assert.Contains("dust", particles.Types.Keys);
+    }
+
+    [Fact]
+    public void WithoutAStormTheDropsFollowTheRain()
+    {
+        var settings = new RainSettings();
+        foreach (var rain in new[] { 0f, 0.3f, 0.77f, 1f })
+        {
+            Assert.Equal(rain, settings.FallShare(rain));
+            Assert.Equal(0f, settings.StormShare(rain));
+        }
+    }
+
+    [Fact]
+    public void TheStormGrowsFromItsStartWhereTheOrdinaryRainIsFull()
+    {
+        Assert.True(ParamFile.TryParse("rain.storm = 0.6 4 1 0.02 1 0.3\n", out var file, out _));
+        var settings = RainSettings.Read(file);
+        Assert.Equal(new RainStorm(0.6f, 4f, 1f, 0.02f, 1f, 0.3f), settings.Storm);
+        Assert.Equal(0.5f, settings.FallShare(0.3f), 5);
+        Assert.Equal(1f, settings.FallShare(0.6f), 5);
+        Assert.Equal(0f, settings.StormShare(0.6f), 5);
+        Assert.Equal(0.5f, settings.StormShare(0.8f), 5);
+        Assert.Equal(1f, settings.FallShare(1f));
+        Assert.Equal(1f, settings.StormShare(1f));
+        Assert.True(ParamFile.TryParse("rain.storm = 0.6 4 1\n", out var bad, out _));
+        Assert.Throws<FormatException>(() => RainSettings.Read(bad));
+    }
+
+    [Fact]
+    public void SplashesHaveACountAndASize()
+    {
+        Assert.Equal((Vector2.One, Vector2.One), (new RainSettings().SplashGround, new RainSettings().SplashWater));
+        Assert.True(ParamFile.TryParse("rain.splash_ground = 0.5 2\nrain.splash_water = 9 0\n", out var file, out _));
+        var settings = RainSettings.Read(file);
+        Assert.Equal(new Vector2(0.5f, 2f), settings.SplashGround);
+        Assert.Equal(new Vector2(RainSettings.MaxSplash, RainSettings.MinSplashSize), settings.SplashWater);
+        Assert.True(ParamFile.TryParse("rain.splash_water = 1\n", out var bad, out _));
+        Assert.Throws<FormatException>(() => RainSettings.Read(bad));
+    }
+
+    /// <summary>The splashes of a storm cover the water near the camera, only where there is water and a storm, and their number follows the slider.</summary>
+    [Fact]
+    public void AStormSplashesOnTheWater()
+    {
+        var settings = new RainSettings { Enabled = true, DripType = "", StormWaterType = "rain_water", StormWaterRate = 10f, Storm = new RainStorm(0.5f, 5f, 1f, 0f, 0f, 0f) };
+        var water = new WaterPatch(new Vector2(100f, 0f), 40f, 16, 2f, new FieldGrid(new Vector2(0f, -100f), 200f, 2, 2, new float[4]));
+        var map = RainMap.Build(new Scene("test"), settings);
+        var none = new ParticleScene { Types = new Dictionary<string, ParticleType>(), Emitters = [] };
+        var types = Path.Combine(TestRepo.Root, "testbed/assets/particles");
+        var emitters = RainScene.AddEmitters(none, map, settings, types, water).Emitters;
+        Assert.Equal([RainScene.StormWaterName, RainScene.StormWaterMoreName], emitters.Select(emitter => emitter.Name));
+        Assert.All(emitters, emitter => Assert.Equal(10f * 24f * 24f, emitter.Rate));
+        Assert.Empty(RainScene.AddEmitters(none, map, settings, types).Emitters);
+        settings.Storm = settings.Storm with { Start = 1f };
+        Assert.Empty(RainScene.AddEmitters(none, map, settings, types, water).Emitters);
+
+        settings.Storm = settings.Storm with { Start = 0.5f };
+        Assert.Equal(new Vector3(108f, 2.1f, 3f), RainScene.StormWaterCenter(water, 12f, new Vector3(500f, 1f, 3f)));
+        Assert.Equal((0f, 0f), RainScene.StormWaterShares(settings, 0.5f));
+        Assert.Equal((1f, 0f), RainScene.StormWaterShares(settings, 1f));
+        settings.SplashWater = new Vector2(0.5f, 1f);
+        Assert.Equal((0.5f, 0f), RainScene.StormWaterShares(settings, 1f));
+        settings.SplashWater = new Vector2(1.5f, 1f);
+        Assert.Equal((1f, 0.5f), RainScene.StormWaterShares(settings, 1f));
+    }
+
+    [Fact]
+    public void RainUniformsMatchTheShader() => Assert.Equal(176, Marshal.SizeOf<RainUniforms>());
+
+    [Theory]
+    [InlineData(0.2f, 1f, "小雨")]
+    [InlineData(0.5f, 1f, "中雨")]
+    [InlineData(1f, 1f, "大雨")]
+    [InlineData(0.7f, 0.7f, "大雨")]
+    [InlineData(0.71f, 0.7f, "暴雨")]
+    public void ThePanelNamesTheRain(float rain, float stormStart, string name) => Assert.Equal(name, WeatherPanel.RainName(rain, stormStart));
 
     [Fact]
     public void RainWetsSurfaceBeforePuddlesAndDryingTakesLonger()
@@ -173,6 +264,53 @@ public sealed class RainTests
         Assert.Equal(0f, map.PotentialAt(new Vector3(3f, 0f, 0f)));
     }
 
+    /// <summary>4 m of water with its surface at y = 0.5 over the ground of the <see cref="Yard"/>.</summary>
+    private static WaterPatch Pool() => new(Vector2.Zero, 4f, 16, 0.5f, new FieldGrid(new Vector2(-5f), 10f, 2, 2, [0f, 0f, 0f, 0f]));
+
+    [Fact]
+    public void WaterEndsTheRainAndSheltersItsBed()
+    {
+        var settings = new RainSettings { PuddleMasks = [new Vector4(0f, 0f, 5f, 1f)] };
+        var map = RainMap.Build(Yard(), settings, Pool());
+        Assert.Equal(0.5f, map.HeightAt(new Vector3(-1.5f, 0f, 1.5f)));
+        Assert.False(map.IsExposed(new Vector3(-1.5f, 0f, 1.5f), 0.15f), "the bed");
+        Assert.True(map.IsExposed(new Vector3(-1.5f, 0.5f, 1.5f), 0.15f), "the surface");
+        Assert.Equal(0f, map.PotentialAt(new Vector3(-1.5f, 0f, 1.5f)));
+        Assert.True(map.PotentialAt(new Vector3(-3f, 0f, 0f)) > 0f, "puddles stay next to the water");
+        Assert.Equal(3.2f, map.HeightAt(new Vector3(0f, 0f, 0f)), 3);
+        Assert.Equal(0f, map.HeightAt(new Vector3(-2.2f, 0f, 0f)), 3);
+        Assert.Equal(8f, map.Eaves.Sum(e => e.Length), 0.5f);
+        Assert.Contains(map.Eaves, eave => eave.Floor == 0.5f);
+    }
+
+    [Fact]
+    public void DryCellsOfTheWaterKeepTheirGround()
+    {
+        var bank = new FieldGrid(new Vector2(-5f), 10f, 3, 2, [0f, 0.6f, 0.6f, 0f, 0.6f, 0.6f]);
+        var water = new WaterPatch(Vector2.Zero, 4f, 16, 0.5f, bank);
+        Assert.False(water.Covers(1.5f, 0f));
+        Assert.True(water.Covers(-1.5f, 0f));
+        Assert.False(water.Covers(-2.1f, 0f));
+        Assert.Equal(0f, RainMap.Build(Yard(), new RainSettings(), water).HeightAt(new Vector3(1.5f, 0f, 0f)), 3);
+    }
+
+    [Fact]
+    public void TiltedRainEndsOnTheWaterItReaches()
+    {
+        var map = RainMap.Build(Yard(), RainSettings.Read(Parse("rain.tilt = 0.5 0\n")), Pool());
+        Assert.Equal(0.5f, map.HeightAt(new Vector3(-1.9f, 0.5f, 1.9f)));
+        Assert.Equal(0f, map.HeightAt(new Vector3(-2.1f, 0.5f, 1.9f)), 3);
+    }
+
+    [Fact]
+    public void RainMapOfThePondHasTheWaterAndNoMover()
+    {
+        var scene = TestScenes.Load("testbed/assets/pond/pond.scene");
+        var map = RainMap.Build(scene, new RainSettings());
+        Assert.Equal(scene.Water!.Level, map.HeightAt(Vector3.Zero));
+        Assert.Equal(scene.Water.Level, map.HeightAt(new Vector3(3f, 0f, 3f)));
+    }
+
     [Fact]
     public void EavesRunAlongTheRoofEdgeButNotTheOuterRim()
     {
@@ -203,10 +341,11 @@ public sealed class RainTests
     [Fact]
     public void RainKeysParseAndRejectBadValues()
     {
-        var settings = RainSettings.Read(Parse("rain.enabled = 1\nrain.state = 1 0.5 0.25 3\nrain.drops = 0.3 0.01\n"));
+        var settings = RainSettings.Read(Parse("rain.enabled = 1\nrain.state = 1 0.5 0.25 3\nrain.drops = 0.3 0.01\nrain.ripples = 0.5 0.25 0.5\n"));
         Assert.True(settings.Enabled);
         Assert.Equal(new RainState(1f, 0.5f, 0.25f, 3f), settings.State);
         Assert.Equal(0.3f, settings.DropDensity);
+        Assert.Equal((0.5f, 0.25f, 0.1f), (settings.RippleLight, settings.RippleDamp, settings.RippleRadius));
         Assert.Throws<FormatException>(() => RainSettings.Read(Parse("rain.state = 1 2\n")));
         Assert.False(RainSettings.Read(ParamFile.Empty).Enabled);
     }

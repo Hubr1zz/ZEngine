@@ -11,8 +11,8 @@
 
 struct RainSurface {
     wet: f32,           // wetness fed to wet_darkening and wet_sheen (>= material wetness)
-    light: f32,         // extra factor on 受光位置: < 1 puddles and droplet rims, > 1 the bright core of a droplet
-    sheen_n: vec3f,     // normal of the wet sheen (flat up in puddles, rippled while it rains)
+    light: f32,         // extra factor on 受光位置: < 1 puddles and droplet rims, > 1 the bright core of a droplet, both sides of a ripple
+    sheen_n: vec3f,     // normal of the wet sheen (flat up in puddles; rippled while it rains)
     drop_n: vec3f,      // droplet normal (valid where drop > 0)
     drop: f32,          // droplet coverage 0..1
     drop_uv: vec2f,     // position inside the droplet, unit disc in the tangent frame (y = up the surface)
@@ -29,6 +29,9 @@ const RAIN_DROP_FADE_LENGTH: f32 = 8.0;
 const RAIN_RIPPLE_CELL: f32 = 0.25;     // m
 const RAIN_RIPPLE_PERIOD: f32 = 0.8;    // s
 const RAIN_RIPPLE_RADIUS: f32 = 0.12;   // m reached at the end of a ripple
+const RAIN_RIPPLE_WIDTH: f32 = 0.012;   // m, half a wave
+const RAIN_RIPPLE_FADE_START: f32 = 6.0;    // m from the camera, for their light and dark sides
+const RAIN_RIPPLE_FADE_LENGTH: f32 = 8.0;
 
 fn rain_pcg(v: u32) -> u32 {
     let state = v * 747796405u + 2891336453u;
@@ -70,9 +73,9 @@ fn rain_layer(p: vec3f) -> vec2f {
     return vec2f(0.0, saturate((border - 1.0 - RAIN_FAR_FADE) / RAIN_FAR_FADE));
 }
 
-// x = exposure 0..1 (3x3 cells, soft edge), y = puddle potential (bilinear). The point is pushed 1.5 cells out along the
+// x = exposure 0..1 (3x3 cells, soft edge), y = puddle potential (bilinear), z = 1 on a bed under water. The point is pushed 1.5 cells out along the
 // horizontal normal, so a wall samples the ground in front of it instead of the roof top it belongs to.
-fn rain_exposure(p: vec3f, n: vec3f) -> vec2f {
+fn rain_exposure(p: vec3f, n: vec3f) -> vec3f {
     let choice = rain_layer(p);
     let layer = u32(choice.x);
     let cell = select(rain.cell, rain.cell * rain.window.x, layer == 1u);
@@ -92,9 +95,10 @@ fn rain_exposure(p: vec3f, n: vec3f) -> vec2f {
     let g = q - 0.5;
     let g0 = vec2i(floor(g));
     let f = fract(g);
-    let pa = mix(rain_texel(g0, layer).y, rain_texel(g0 + vec2i(1, 0), layer).y, f.x);
-    let pb = mix(rain_texel(g0 + vec2i(0, 1), layer).y, rain_texel(g0 + vec2i(1, 1), layer).y, f.x);
-    return vec2f(exposed / 9.0, mix(pa, pb, f.y) * choice.y);
+    let pa = mix(max(rain_texel(g0, layer).y, 0.0), max(rain_texel(g0 + vec2i(1, 0), layer).y, 0.0), f.x);
+    let pb = mix(max(rain_texel(g0 + vec2i(0, 1), layer).y, 0.0), max(rain_texel(g0 + vec2i(1, 1), layer).y, 0.0), f.x);
+    let own = rain_texel(base, layer);
+    return vec3f(exposed / 9.0, mix(pa, pb, f.y) * choice.y, select(0.0, 1.0, own.y == RAIN_FLOODED && p.y < own.x));
 }
 
 // How much rain a surface of this facing catches: up 1, walls rain.wall with run-off streaks, down 0.
@@ -107,29 +111,35 @@ fn rain_facing(p: vec3f, n: vec3f) -> f32 {
     return mix(wall * down, 1.0, up);
 }
 
-// Rings spreading on puddles while it rains: a normal offset (xz) summed over the 3x3 ripple cells around p.
-fn rain_ripples(p: vec3f) -> vec2f {
-    let g = p.xz / RAIN_RIPPLE_CELL;
+// Rings spreading while it rains, one per cell and cycle: a normal offset (xz) and the light of their slopes (z, a bright
+// and a dark line side by side), summed over the 3x3 cells around p. Every cell is a drop of its own: the falling
+// streaks are far fewer than the drops of a real rain.
+fn rain_ripples(p: vec3f, cell: f32, radius: f32, width: f32, salt: u32) -> vec3f {
+    if (rain.state.x <= 0.0) {
+        return vec3f(0.0);
+    }
+    let g = p.xz / cell;
     let base = vec2i(floor(g));
-    var offset = vec2f(0.0);
+    var offset = vec3f(0.0);
     for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
             let c = base + vec2i(dx, dy);
-            let cycle = frame.time / RAIN_RIPPLE_PERIOD + rain_hash(c, 21u);
+            let cycle = frame.time / RAIN_RIPPLE_PERIOD + rain_hash(c, salt);
             let k = vec2i(i32(floor(cycle)), 0);
             // A new random spot and existence draw every cycle; more rain, more ripples.
-            if (rain_hash(c + k * 131, 22u) > rain.state.x) {
+            if (rain_hash(c + k * 131, salt + 1u) > rain.state.x) {
                 continue;
             }
-            let center = (vec2f(c) + vec2f(rain_hash(c + k * 131, 23u), rain_hash(c + k * 131, 24u))) * RAIN_RIPPLE_CELL;
+            let center = (vec2f(c) + vec2f(rain_hash(c + k * 131, salt + 2u), rain_hash(c + k * 131, salt + 3u))) * cell;
             let t = fract(cycle);
             let d = p.xz - center;
             let dist = length(d);
-            let ring = (dist - t * RAIN_RIPPLE_RADIUS) / 0.012;
-            offset += d / max(dist, 1e-4) * (ring * exp(-ring * ring)) * (1.0 - t);
+            let ring = (dist - t * radius) / width;
+            let slope = ring * exp(-ring * ring) * (1.0 - t);
+            offset += vec3f(d / max(dist, 1e-4) * slope, -slope);
         }
     }
-    return offset * 0.35;
+    return offset;
 }
 
 // Procedural droplet: hemisphere normal (xyz, world), coverage (w) and the unit-disc position inside the drop. Walls let a droplet slide down
@@ -200,6 +210,14 @@ fn rain_surface(p: vec3f, n: vec3f, material_wetness: f32, rain_dry: f32) -> Rai
     s.rain_wet = e.x * rain_facing(p, n) * surface_water;
     s.wet = max(base_wet, s.rain_wet);
 
+    let camera_distance = distance(p, frame.camera_pos);
+    let ripple_fade = saturate(1.0 - (camera_distance - RAIN_RIPPLE_FADE_START) / RAIN_RIPPLE_FADE_LENGTH);
+
+    // The rain ends at the water: no puddles, ripples and droplets on the bed.
+    if (e.z > 0.0) {
+        return s;
+    }
+
     // Puddles: grow from the most potential (low, flat, author mask) as the level rises, flat open ground only.
     let level = rain.state.z;
     let mask = e.y + (rain_noise(p.xz / rain.surface.w, 41u) - 0.5) * rain.surface.z;
@@ -207,12 +225,21 @@ fn rain_surface(p: vec3f, n: vec3f, material_wetness: f32, rain_dry: f32) -> Rai
     if (s.puddle > 0.0) {
         s.wet = mix(s.wet, 1.0, s.puddle);
         s.light = 1.0 - rain.look.x * s.puddle;
-        let ripple = rain_ripples(p) * s.puddle;
-        s.sheen_n = normalize(mix(n, vec3f(0.0, 1.0, 0.0), s.puddle) + vec3f(ripple.x, 0.0, ripple.y));
+        let ripple = rain_ripples(p, RAIN_RIPPLE_CELL, RAIN_RIPPLE_RADIUS, RAIN_RIPPLE_WIDTH, 21u) * s.puddle;
+        s.sheen_n = normalize(mix(n, vec3f(0.0, 1.0, 0.0), s.puddle) + vec3f(ripple.x, 0.0, ripple.y) * 0.35);
+        s.light *= 1.0 + rain.ripples.x * ripple_fade * ripple.z;
+    }
+
+    // Smaller and fainter ones in the film of water on wet ground.
+    let damp = saturate((s.rain_wet - 0.4) / 0.4) * smoothstep(0.7, 0.95, n.y) * (1.0 - s.puddle) * rain.ripples.y * ripple_fade;
+    if (damp > 0.0) {
+        let ripple = rain_ripples(p, rain.ripples.z * 2.6, rain.ripples.z, rain.ripples.z * 0.14, 51u) * damp;
+        s.sheen_n = normalize(s.sheen_n + vec3f(ripple.x, 0.0, ripple.y) * 0.35);
+        s.light *= 1.0 + rain.ripples.x * ripple.z;
     }
 
     // Droplets on wet surfaces (not on water), fading with distance.
-    let fade = saturate(1.0 - (distance(p, frame.camera_pos) - RAIN_DROP_FADE_START) / RAIN_DROP_FADE_LENGTH);
+    let fade = saturate(1.0 - (camera_distance - RAIN_DROP_FADE_START) / RAIN_DROP_FADE_LENGTH);
     let amount = saturate((s.rain_wet - 0.3) / 0.4) * (1.0 - s.puddle) * fade;
     if (amount > 0.0 && rain.look.y > 0.0) {
         var inside = vec2f(0.0);

@@ -142,19 +142,24 @@ public sealed class AudioSystem : IDisposable
         }
     }
 
-    /// <summary>Plays the sound the mix maps the event to. Events without a mapping are silent.</summary>
-    public void Post(in SoundEvent sound)
+    /// <summary>Plays the sound the mix maps the event to, and says what became of it. Events without a mapping are silent.</summary>
+    public PostResult Post(in SoundEvent sound)
     {
-        if (_mix.Events.TryGetValue(sound.Event, out var name))
-            Play(name, sound.Tick, sound.Source, new VoicePlacement(sound.Position, sound.Velocity), sound.Strength);
+        if (!_mix.Events.TryGetValue(sound.Event, out var name))
+            return PostResult.Unmapped;
+        Play(name, sound.Tick, sound.Source, new VoicePlacement(sound.Position, sound.Velocity), sound.Strength, out var result);
+        return result;
     }
 
     /// <summary>
     /// Starts sound <paramref name="name"/>; <paramref name="tick"/> and <paramref name="source"/> seed its random volume
     /// and pitch. Returns a dead id when it does not exist, is inaudible, or loses against louder voices at a limit.
     /// </summary>
-    public VoiceId Play(string name, long tick, int source, in VoicePlacement placement, float strength = 1f)
+    public VoiceId Play(string name, long tick, int source, in VoicePlacement placement, float strength = 1f) => Play(name, tick, source, placement, strength, out _);
+
+    private VoiceId Play(string name, long tick, int source, in VoicePlacement placement, float strength, out PostResult result)
     {
+        result = PostResult.NoSound;
         var sound = _sounds.Find(name);
         if (sound == null)
         {
@@ -174,11 +179,14 @@ public sealed class AudioSystem : IDisposable
         if (slot < 0 || silent || !MakeRoom(sound, definition.MaxInstances, loudness) || !MakeRoom(null, MaxVoices, loudness))
         {
             Skipped++;
+            result = silent ? PostResult.Inaudible : PostResult.GaveWay;
             return default;
         }
+        result = PostResult.NoDevice;
         var handle = _backend.Play(sound.Sample, new VoiceSettings(definition.Bus, volume, pitch, definition.Loop, definition.Attenuation, definition.Doppler), placement);
         if (!handle.IsValid)
             return default;
+        result = PostResult.Played;
         ref var voice = ref _voices[slot];
         voice = new Voice { Generation = voice.Generation + 1, Handle = handle, Sound = sound, Volume = volume, Attenuation = definition.Attenuation, Position = placement.Position, Order = ++_started };
         return new VoiceId(slot, voice.Generation);

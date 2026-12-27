@@ -20,6 +20,10 @@ collide = depth
 collide.depth.thickness = 0.6
 collide.depth.response = die
 
+# Where it lands: droplets (the type next to this file). The ripples of the rain are in the wet surface (rain.ripples).
+hit = splash
+hit.splash.count = 3
+
 render = streak light fade
 render.streak.stretch = 0.04
 render.streak.min_px = 1

@@ -75,7 +75,7 @@ internal sealed class AssetPanel
             if (tile.DoubleClicked && entry.PrefabId is { } prefab)
                 _app.OpenPrefab(prefab);
             else if (tile.DoubleClicked)
-                _app.PlaceInView(entry);
+                _app.PlaceInView(entry.Key);
             using var menu = ui.ContextMenu(entry.Key, tile.ContextMenu);
             if (menu.Visible)
                 DrawMenu(ui, entry);
@@ -85,7 +85,7 @@ internal sealed class AssetPanel
     private void DrawMenu(Ui ui, AssetEntry entry)
     {
         if (ui.MenuItem("放到画面中央"))
-            _app.PlaceInView(entry);
+            _app.PlaceInView(entry.Key);
         ui.Anchor("asset.place");
         if (entry.PrefabId is { } prefab)
         {
@@ -125,6 +125,10 @@ internal static class Names
     public static string Group(string name) => Of("assets.", name);
 
     public static string Asset(string key) => Of("asset.", key);
+
+    public static string Decor(string path) => Of("decor.", path);
+
+    public static string DecorFolder(string folder) => Of("decor.folder.", folder);
 
     public static string Entity(string name) => Of("row.", name);
 

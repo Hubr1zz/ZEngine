@@ -3,6 +3,7 @@ using ZEngine.Core.Scenes;
 using ZEngine.Render;
 using ZEngine.Runtime;
 using ZEngine.Simulation;
+using ZEngine.Tools.Assets;
 
 namespace ZTestbed;
 
@@ -15,8 +16,9 @@ internal static class SceneCommand
     public const string Name = "scenes";
 
     public const string Usage = """
-        ZTestbed scenes check [--game <name>] [<file> ...]    read and compose the files (default: all of the testbed and the game); report every error with its line; a .params file is only parsed
+        ZTestbed scenes check [--game <name>] [<file> ...]    read and compose the files (default: all of the testbed and the game); report every error with its line; a .params file is only parsed. Without files also: the game's content names no file outside its own and its shared folders
         ZTestbed scenes format [--game <name>] [<file> ...]   the same, then rewrite each file in the stable order with its missing fields filled in
+        ZTestbed scenes refs [--game <name>] [--root <dir>]   print the files outside the game's own folder that its scenes, prefabs, .materials files, models and particle types name (and the folder of particle.types in its .params files), one per line (what a published game needs besides its folder); fails when one is missing or outside its shared folders. --root: the content root to look in (default: the repository)
         ZTestbed scenes import <model.glb> <new.scene>        new scene text: the model as an entity and one entity per light of the model
         ZTestbed scenes stats <file.world>                    derive the cells of a streamed world and print how many there are and what they weigh
         ZTestbed scenes bake <file.world> [<file.params>]     bake the indirect light of all regions the cache does not have (default: the .params beside the world)
@@ -32,11 +34,18 @@ internal static class SceneCommand
             gameName = rest[option + 1];
             rest.RemoveRange(option, 2);
         }
+        option = rest.IndexOf("--root");
+        if (option >= 0 && option + 1 < rest.Count)
+        {
+            root = Path.GetFullPath(rest[option + 1]);
+            rest.RemoveRange(option, 2);
+        }
         var command = rest.Count > 0 ? rest[0] : "";
         var isImport = command == "import" && rest.Count == 3;
         var isStats = command == "stats" && rest.Count == 2 && WorldFile.IsWorld(rest[1]);
         var isBake = command == "bake" && rest.Count is 2 or 3 && WorldFile.IsWorld(rest[1]);
-        if ((!isImport && !isStats && !isBake && command is not ("check" or "format")) || !GameCatalog.TryCreate(gameName, out var game))
+        var isRefs = command == "refs" && rest.Count == 1;
+        if ((!isImport && !isStats && !isBake && !isRefs && command is not ("check" or "format")) || !GameCatalog.TryCreate(gameName, out var game))
         {
             Console.Error.WriteLine(Usage);
             return ExitCodes.ArgumentError;
@@ -44,6 +53,8 @@ internal static class SceneCommand
         var host = new SceneHost(game, root, TestContent.Folders);
         try
         {
+            if (isRefs)
+                return References(host, game);
             if (isImport)
                 return Import(host, rest[1], rest[2], root);
             if (isStats)
@@ -79,9 +90,21 @@ internal static class SceneCommand
         return ExitCodes.Success;
     }
 
+    private static int References(SceneHost host, IGame game)
+    {
+        var references = ContentReferences.Collect(host.AssetRoot, game.AssetRoot, host.ScanPrefabs());
+        var problems = ContentReferences.Problems(references, host.AssetRoot, host.GameFolders);
+        foreach (var problem in problems)
+            Console.Error.WriteLine(problem);
+        foreach (var reference in references.Where(reference => !ContentReferences.IsUnder(reference.File, game.AssetRoot)))
+            Console.WriteLine(reference.File);
+        return problems.Count == 0 ? ExitCodes.Success : ExitCodes.RuntimeError;
+    }
+
     private static int Check(SceneHost host, IGame game, List<string> files, string? root, bool format)
     {
-        if (files.Count == 0)
+        var isAll = files.Count == 0;
+        if (isAll)
             files = AllFiles(host, game);
         var prefabs = host.ScanPrefabs();
         var failed = 0;
@@ -117,6 +140,14 @@ internal static class SceneCommand
                 failed++;
                 Console.Error.WriteLine(e.Message);
             }
+        }
+        // Read above already: a file that does not read is counted there, not again here.
+        if (isAll && failed == 0)
+        {
+            var problems = ContentReferences.Problems(ContentReferences.Collect(host.AssetRoot, game.AssetRoot, prefabs), host.AssetRoot, host.GameFolders);
+            foreach (var problem in problems)
+                Console.Error.WriteLine(problem);
+            failed += problems.Count;
         }
         Console.WriteLine($"scenes: {files.Count} file(s), {failed} with errors");
         return failed == 0 ? ExitCodes.Success : ExitCodes.RuntimeError;

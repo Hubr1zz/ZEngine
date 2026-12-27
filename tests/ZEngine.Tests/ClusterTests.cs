@@ -125,6 +125,9 @@ public sealed class ClusterTests
         Assert.Equal(0f, ClusterResources.LightSphere(new GpuLight { Kind = 0, Range = 5f }).Radius);
         Assert.Equal(0f, ClusterResources.LightSphere(new GpuLight { Kind = 1, Range = 0f }).Radius);
         Assert.Equal(new ClusterSphere(new Vector3(1f, 2f, 3f), 5f), ClusterResources.LightSphere(new GpuLight { Kind = 2, Range = 5f, Position = new Vector3(1f, 2f, 3f) }));
+        // The fog walks the same grid and may reach further than the surfaces (light.vol_range).
+        Assert.Equal(7f, ClusterResources.LightSphere(new GpuLight { Kind = 1, Range = 5f, VolRange = 7f }).Radius);
+        Assert.Equal(5f, ClusterResources.LightSphere(new GpuLight { Kind = 1, Range = 5f, VolRange = 1.2f }).Radius);
         var decal = new Decal("d", Matrix4x4.CreateScale(2f, 4f, 4f) * Matrix4x4.CreateRotationY(0.7f) * Matrix4x4.CreateTranslation(5f, 1f, -2f), Vector4.One, Vector4.One, Vector4.Zero);
         var sphere = ClusterResources.DecalSphere(decal);
         Assert.Equal(new Vector3(5f, 1f, -2f), sphere.Center);
@@ -228,6 +231,31 @@ public sealed class ClusterGpuTests
             Assert.Equal(0, clustered.GpuErrors + all.GpuErrors);
             Assert.Equal(all.Pixels, clustered.Pixels);
         }
+    }
+
+    /// <summary>The yard with lamps that light the fog; one reaches further in the fog than on the floor.</summary>
+    private static Scene Haze(float lampFog = 1f)
+    {
+        var scene = Yard();
+        for (var i = 1; i < scene.Lights.Count; i++)
+            scene.Lights[i] = scene.Lights[i] with { VolIntensity = lampFog, VolRange = i == 3 ? 6f : 0f };
+        return scene;
+    }
+
+    /// <summary>The fog walks the grid too (lights_near): same picture as walking every light, also from cameras that leave lamps outside the picture.</summary>
+    [Fact]
+    public void FogEqualsWalkingEverything()
+    {
+        RenderSettings Hazy(bool clustered) => new() { BloomEnabled = false, FogEnabled = true, FogDensity = 0.08f, ClusterEnabled = clustered };
+        foreach (var pose in new[] { View, new CameraPose(new Vector3(-9f, 0.6f, -4f), 1.2f, -0.1f), new CameraPose(new Vector3(3f, 1.5f, -10f), 3.1f, 0.2f) })
+        {
+            var clustered = Headless.Render(Haze(), Width, Height, Hazy(true), pose, frames: 3);
+            var all = Headless.Render(Haze(), Width, Height, Hazy(false), pose, frames: 3);
+            Assert.Equal(0, clustered.GpuErrors + all.GpuErrors);
+            Assert.Equal(all.Pixels, clustered.Pixels);
+        }
+        // The lamps' share of the fog is in the picture.
+        Assert.NotEqual(Headless.Render(Haze(0f), Width, Height, Hazy(true), View, frames: 3).Pixels, Headless.Render(Haze(), Width, Height, Hazy(true), View, frames: 3).Pixels);
     }
 
     [Fact]

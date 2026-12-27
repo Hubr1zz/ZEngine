@@ -43,10 +43,16 @@ public static class ParticleCodegen
         var text = new StringBuilder();
         Header(text, type);
         var streak = type.Find(ParticleStage.Render, "streak");
-        var shape = streak ?? type.Find(ParticleStage.Render, "sprite")!;
+        var ring = type.Find(ParticleStage.Render, ParticleType.Ring);
+        var wave = type.Find(ParticleStage.Render, ParticleType.Wave);
+        var shape = streak ?? ring ?? wave ?? type.Find(ParticleStage.Render, "sprite")!;
         text.Append($"const SHAPE_STREAK: bool = {(streak != null ? "true" : "false")};\n");
+        text.Append($"const SHAPE_RING: bool = {(ring != null ? "true" : "false")};\n");
+        text.Append($"const SHAPE_RING_WIDTH: f32 = {Float(ring?.Param("width").Float ?? 0f)};\n");
+        text.Append($"const SHAPE_WAVE: bool = {(wave != null ? "true" : "false")};\n");
+        text.Append($"const SHAPE_WAVE_RINGS: f32 = {Float(wave?.Param("rings").Float ?? 0f)};\n");
         text.Append($"const SHAPE_STRETCH: f32 = {Float(streak?.Param("stretch").Float ?? 0f)};\n");
-        text.Append($"const SHAPE_MIN_PX: f32 = {Float(shape.Param("min_px").Float)};\n");
+        text.Append($"const SHAPE_MIN_PX: f32 = {Float(wave != null ? 0f : shape.Param("min_px").Float)};\n");
         text.Append($"const SHAPE_SOFT_DEPTH: f32 = {Float(shape.Param("soft_depth").Float)};\n");
         text.Append($"const SHAPE_REACTIVE: f32 = {Float(shape.Param("reactive").Float)};\n");
         return text.ToString();
@@ -54,9 +60,21 @@ public static class ParticleCodegen
 
     /// <summary>
     /// The complete simulation shader as compiled: framework files plus <see cref="SimulationModules"/>, LF line endings
-    /// whatever the checkout's (so the written file is byte-stable).
+    /// whatever the checkout's (so the written file is byte-stable). <paramref name="hitRecords"/> = first index of the
+    /// hit records in the pool of a type with a hit list, 0 = none.
     /// </summary>
-    public static string SimulationSource(ParticleType type) => Library("common.wgsl") + Library("scene_common.wgsl") + Library("shade_fog.wgsl") + Library("particle_struct.wgsl") + Library("rain_map.wgsl") + Library("particle_common.wgsl") + SimulationModules(type) + Library("particle_sim.wgsl");
+    public static string SimulationSource(ParticleType type, int hitRecords = 0) => Framework() + SimulationModules(type) + $"\nconst HIT_RECORDS: u32 = {hitRecords}u;\n\n" + Library("particle_sim.wgsl");
+
+    /// <summary>
+    /// The simulation shader of a type that spawns where the particles of another one hit: <paramref name="count"/> per
+    /// hit, in <paramref name="slots"/> slots from <paramref name="first"/> on in the pool of that type, whose own <paramref name="hitRecords"/> slots come first, then their hit records.
+    /// </summary>
+    public static string HitSimulationSource(ParticleType type, int hitRecords, int first, int slots, int count, HitSurface on = HitSurface.Any) => Framework() + SimulationModules(type) + $"\nconst HIT_RECORDS: u32 = {hitRecords}u;\nconst HIT_FIRST: u32 = {first}u;\nconst HIT_SLOTS: u32 = {slots}u;\nconst HIT_PARENTS: u32 = {hitRecords}u;\nconst HIT_COUNT: u32 = {count}u;\nconst HIT_ON: u32 = {(uint)on}u;\n\n" + Library("particle_sim_hit.wgsl");
+
+    /// <summary>The shader that lists the particles to draw, the same for every type, LF line endings.</summary>
+    public static string LiveSource() => Library("particle_struct.wgsl") + Library("particle_live.wgsl");
+
+    private static string Framework() => Library("common.wgsl") + Library("scene_common.wgsl") + Library("shade_light.wgsl") + Library("shade_fog.wgsl") + Library("particle_struct.wgsl") + Library("rain_map.wgsl") + Library("particle_common.wgsl");
 
     /// <summary>The complete draw shader as compiled, LF line endings.</summary>
     public static string DrawSource(ParticleType type) => Library("common.wgsl") + Library("particle_struct.wgsl") + DrawConstants(type) + Library("particle_draw.wgsl");
@@ -108,6 +126,8 @@ public static class ParticleCodegen
             foreach (var line in Body(stage, module))
                 text.Append("    ").Append(line).Append('\n');
         }
+        if (stage == ParticleStage.Spawn && type.IsFlat)
+            text.Append("    // render.ring, render.wave: lies on the surface\n    (*p).vel = s.normal;\n    (*p).flags = PARTICLE_STUCK;\n");
         text.Append("}\n\n");
     }
 
@@ -128,7 +148,7 @@ public static class ParticleCodegen
         text.Append("}\n");
     }
 
-    /// <summary>Inlined WGSL of one module. Spawn random salts are fixed per module (1..8), so adding a module does not reshuffle the others.</summary>
+    /// <summary>Inlined WGSL of one module. Spawn random salts are fixed per module (1..9), so adding a module does not reshuffle the others.</summary>
     private static string[] Body(ParticleStage stage, ParticleModule module)
     {
         if (module.IsCustom)
@@ -140,6 +160,7 @@ public static class ParticleCodegen
             (ParticleStage.Spawn, "size") => [$"(*p).size = mix({C("min")}, {C("max")}, spawn_rand(s, 2u));"],
             (ParticleStage.Spawn, "velocity") => [$"(*p).vel = {C("base")} + (vec3f(spawn_rand(s, 3u), spawn_rand(s, 4u), spawn_rand(s, 5u)) * 2.0 - 1.0) * {C("jitter")};"],
             (ParticleStage.Spawn, "brightness") => [$"(*p).brightness = mix({C("min")}, {C("max")}, spawn_rand(s, 6u));"],
+            (ParticleStage.Spawn, "cone") => [$"(*p).vel = cone_velocity(s, {C("min")}, {C("max")}, {C("inner")}, {C("outer")});"],
             (ParticleStage.Update, "gravity") => [$"(*p).vel = (*p).vel + {C("accel")} * c.dt;"],
             (ParticleStage.Update, "drag") => [$"(*p).vel = (*p).vel * exp(-{C("rate")} * c.dt);"],
             (ParticleStage.Update, "wind") => [$"(*p).vel = (*p).vel + (wind_velocity((*p).pos, c.time) - (*p).vel) * (1.0 - exp(-{C("coupling")} * c.dt));"],
@@ -147,6 +168,7 @@ public static class ParticleCodegen
             (ParticleStage.Collide, "depth") => [$"collide_depth(p, {C("thickness")}, {C("response")}, {Restitution(stage, module)});"],
             (ParticleStage.Collide, "colliders") => [$"collide_scene(p, {C("response")}, {Restitution(stage, module)});"],
             (ParticleStage.Render, "light") => [$"color = particle_shade(p, e.row, {C("brightness")}, {C("phase_g")}, {C("ambient")});"],
+            (ParticleStage.Render, ParticleType.Wave) => [$"color = vec3f({C("strength")} * p.brightness * particle_fog(p.pos));"],
             (ParticleStage.Render, "fade") => [$"color = color * particle_fade(p.age / p.life, {C("in")}, {C("out")});"],
             (ParticleStage.Render, _) => [],
             _ => throw new InvalidOperationException($"no code for module {stage}.{module.Name}"),

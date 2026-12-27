@@ -238,7 +238,7 @@ public sealed unsafe class GrassPass : IRenderPass
                 continue;
             colors[count++] = new WGPURenderPassColorAttachment { view = graph.Texture(channels[i].Name).View, depthSlice = WGPU.WGPU_DEPTH_SLICE_UNDEFINED, loadOp = WGPULoadOp.Load, storeOp = WGPUStoreOp.Store };
         }
-        var pass = GpuHelpers.BeginPass(context.Encoder, "grass"u8, colors[..count], &depth, _resources.Spans?.Writes(GpuDrivenResources.SpanGrass));
+        var pass = GpuHelpers.BeginPass(context.Encoder, "grass"u8, colors[..count], &depth, _resources.SpanWrites(context, GpuDrivenResources.SpanGrass));
         WGPU.RenderPassEncoderSetIndexBuffer(pass, _resources.IndexBuffer, WGPUIndexFormat.Uint32, 0, _resources.IndexBufferSize);
         WGPU.RenderPassEncoderSetBindGroup(pass, 1, (WGPUBindGroupImpl*)_grassGroups[grass.WindowIndex], 0, null);
         Draw(pass, _mainPipeline, _mainDraw);

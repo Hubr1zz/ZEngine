@@ -86,6 +86,8 @@ public sealed unsafe class SsaoPass : IRenderPass
         WGPUPassTimestampWrites* timestamps = null;
         if (context.Timer != null)
             timestamps = context.Timer.Writes(GpuTimer.SsaoBegin, GpuTimer.SsaoEnd);
+        if (timestamps == null)
+            timestamps = context.SpanWrites();
         var pass = GpuHelpers.BeginComputePass(context.Encoder, "ssao"u8, timestamps);
         WGPU.ComputePassEncoderSetPipeline(pass, _pipeline);
         WGPU.ComputePassEncoderSetBindGroup(pass, 0, _bindings!.Group(graph), 0, null);

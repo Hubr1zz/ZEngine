@@ -1,0 +1,9 @@
+# 编辑器"素材库"面板的分类名和顺序；没写的文件夹显示文件夹名，排在最后
+folder.rubble = 1 碎石
+folder.ruins = 2 建筑残件
+folder.roof = 3 屋顶和街道
+folder.plants = 4 小植被
+folder.roots = 5 树根
+folder.wall = 6 墙面痕迹
+folder.decals = 7 贴花贴图
+folder.cards = 8 植被贴图

@@ -22,6 +22,14 @@ collide.depth.thickness = 0.6
 collide.depth.response = die
 collide.colliders.response = die
 
+# Where it lands: droplets, and a ripple in the film on the ground or rings on water (types next to this file).
+hit = splash ripple ripple_water
+hit.splash.count = 5
+hit.ripple.count = 1
+hit.ripple.on = ground
+hit.ripple_water.count = 1
+hit.ripple_water.on = water
+
 # Streak of 1/30 s of motion (~25 cm at terminal speed); at least 1 px wide, dimmed to keep its energy. Mostly reactive
 # so TAA does not smear the fast streaks.
 render = streak light fade

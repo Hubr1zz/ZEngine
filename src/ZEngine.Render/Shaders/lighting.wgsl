@@ -4,14 +4,15 @@
 // -> 受光位置 x = 1 - exp(-L x light_scale), moved by texture luminance, ramp, x decal darkening, palette lookup (OKLab, open/closed layers blended by the louver), pull toward
 // avg_color x row shading (a, D35), texture detail (t), secondary row (material, else the probe's bounce row), D22 edge color for penumbra +
 // terminator, back to linear sRGB with a saturation clip, then optional light dye (tint). Materials with shading = lit (D35) leave
-// before the palette lookup: albedo x colored light, plus the D33 highlight of materials with specular > 0 (specular.wgsl). Main light shadows use PCSS, times the screen-space contact shadow
+// before the palette lookup: albedo x colored light, plus the D33 highlight of materials with specular > 0 (specular.wgsl).
+// Materials with transmission > 0 also get the light from behind (transmission.wgsl), in both shading models. Main light shadows use PCSS, times the screen-space contact shadow
 // (shadow.contact.*, the G channel of ao_small; contact_shadow.wgsl) while it is on.
 // D23 wet surfaces (wetness.wgsl): material wetness darkens 受光位置 and adds a main light sheen after the palette; rain
 // wetness, puddles and droplets (rain.wgsl) only change the inputs of those two hooks.
 // The output is the display color (linear); the present pass only sRGB-encodes it unless present.tonemap = 1.
 // scene_common.wgsl (structs, group 0, OKLab, palette, projection), the G-buffer bindings (group 1, generated from
 // GBufferLayout), the ao_small texture (group 1) / Ao uniforms and capsules (group 2), ao_common.wgsl and the two
-// fragments shared with forward objects, shade_light.wgsl (受光: light reach, shadow maps) and shade_palette.wgsl
+// fragments shared with forward objects, shade_light.wgsl (受光: what one light gives a point) and shade_palette.wgsl
 // (调色板查表: 受光位置, palette / lit surface color), are prepended at load time (LightingPass.Source).
 
 // Stable color per palette row (debug.view = row).
@@ -105,7 +106,7 @@ fn hatch_shadow(light: Light, p: vec3f, n: vec3f, view_depth: f32) -> f32 {
     var layer: u32;
     var radius: f32;
     if (light.kind == 0u) {
-        layer = cascade_index(view_depth);
+        layer = cascade_at(p, view_depth);
         if (layer >= shadow.cascade_count) {
             return 1.0;
         }
@@ -136,7 +137,7 @@ fn hatch_shadow(light: Light, p: vec3f, n: vec3f, view_depth: f32) -> f32 {
 
 // hatch_density in the middle of a pixel's group of pen strokes, so that all its pixels agree. The middle is taken from
 // the depth buffer, or, where something else is in front of it, on the plane of this pixel (p, n).
-fn hatch_middle_density(mark: HatchMark, frag: vec2f, z: f32, p: vec3f, n: vec3f, mat: Material, row: u32, indirect: f32, probe_factor: f32, stain: f32) -> f32 {
+fn hatch_middle_density(mark: HatchMark, frag: vec2f, z: f32, p: vec3f, n: vec3f, mat: Material, row: u32, indirect: f32, probe_factor: f32, stain: f32, thin: f32) -> f32 {
     let size = vec2i(frame.viewport);
     let coord = clamp(mark.middle, vec2i(0), size - 1);
     let at = vec2f(coord) + 0.5;
@@ -166,19 +167,12 @@ fn hatch_middle_density(mark: HatchMark, frag: vec2f, z: f32, p: vec3f, n: vec3f
         }
     }
     let view_depth = dot(middle - frame.camera_pos, shadow.camera_forward);
-    let cell = cluster_cell(at, middle);
-    var cell_lights = cell.lights;
-    if (cluster.enabled == 0u) {
-        cell_lights = frame.light_count;
-    }
+    let walk = lights_at(at, middle);
     var direct = 0.0;
     var weight_sum = 0.0;
     var edge = 0.0;
-    for (var k = 0u; k < cell_lights; k = k + 1u) {
-        var i = k;
-        if (cluster.enabled != 0u) {
-            i = cluster_items[cell.offset + k];
-        }
+    for (var k = 0u; k < walk.count; k = k + 1u) {
+        let i = walked_light(walk, k);
         let light = lights[i];
         let reach = light_reach(light, middle);
         let ndl = dot(normal, reach.l);
@@ -186,8 +180,14 @@ fn hatch_middle_density(mark: HatchMark, frag: vec2f, z: f32, p: vec3f, n: vec3f
         if (w <= 0.0) {
             continue;
         }
-        let s = hatch_shadow(light, middle, normal, view_depth);
-        direct = direct + w * max(ndl, 0.0) * s;
+        var shadow_p = middle;
+        var shadow_n = normal;
+        if (thin > 0.0 && ndl < 0.0) {
+            shadow_p = transmission_point(light, middle, reach.l, mat.transmission_depth);
+            shadow_n = vec3f(0.0);
+        }
+        let s = hatch_shadow(light, shadow_p, shadow_n, view_depth);
+        direct = direct + w * (max(ndl, 0.0) + transmitted(ndl, thin)) * s;
         weight_sum = weight_sum + w;
         edge = edge + w * (4.0 * s * (1.0 - s) + 1.0 - smoothstep(0.0, shadow.terminator_width, abs(ndl)));
     }
@@ -253,30 +253,48 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     let brushed = mat.brush_light > 0.0;
     var brush_toward = vec3f(0.0);
     var brush_amount = 0.0;
+    var thin = 0.0;
+    if (mat.transmission > 0.0) {
+        thin = thinness(mat, albedo_t.a);
+    }
+    // The side of the surface the camera sees. Cards and grass have bent normals and write it beside their palette rows.
+    var side = n;
+    if (foliage && thin > 0.0) {
+        side = brush_axis_unpack(m.rg);
+    }
+    var through = vec3f(0.0);   // light that comes through the surface
+    // Before the lights: every point and spot light leaves a highlight on what is wet (wetness.wgsl). Palette surfaces
+    // only, like the main light's sheen.
+    let rain_s = rain_surface(p, n, mat.wetness, mat.rain_dry);
+    var lamp_sheen = vec3f(0.0);
+    let sheen_wet = select(rain_s.wet, 0.0, (mat.flags & LIT_FLAG) != 0u || frame.decal_params.w <= 0.0);
     // Only the lights of the pixel's cluster cell (cluster.wgsl; ascending light index, so the sums keep their order).
     // A light left out is one whose range does not reach this cell: its range window is 0 here anyway.
     let cell = cluster_cell(frag.xy, p);
-    var cell_lights = cell.lights;
-    if (cluster.enabled == 0u) {
-        cell_lights = frame.light_count;
-    }
-    for (var k = 0u; k < cell_lights; k = k + 1u) {
-        var i = k;
-        if (cluster.enabled != 0u) {
-            i = cluster_items[cell.offset + k];
-        }
+    let walk = cell_lights(cell);
+    for (var k = 0u; k < walk.count; k = k + 1u) {
+        let i = walked_light(walk, k);
         let light = lights[i];
         let reach = light_reach(light, p);
         let l = reach.l;
         let atten = reach.atten;
         var ndl = dot(n, l);
-        if (foliage) {
-            // Foliage cards: wrap lighting (thin leaves catch light from behind their bent normal).
+        if (mat.wrap > 0.0) {
+            // Wrap lighting (leaves of cards catch light from behind their bent normal).
             ndl = (ndl + mat.wrap) / (1.0 + mat.wrap);
         }
-        var s = light_shadow(light, p, n, view_depth, rotation);
-        // Screen-space contact shadow of the main light (ao_small G), multiplied into its shadow factor, not the AO.
-        if (light.shadowed != 0u && light.kind == 0u && i == shadow.main_light && ao.contact_steps > 0u) {
+        let from_behind = thin > 0.0 && dot(side, l) < 0.0;
+        // One call for both cases: the compiler puts the whole shadow filter in at every call.
+        var shadow_p = p;
+        var shadow_n = n;
+        if (from_behind) {
+            shadow_p = transmission_point(light, p, l, mat.transmission_depth);
+            shadow_n = vec3f(0.0);
+        }
+        var s = light_shadow(light, shadow_p, shadow_n, view_depth, rotation);
+        // Screen-space contact shadow of the main light (ao_small G), multiplied into its shadow factor, not the AO. Not for
+        // light from behind: the march starts on the side the camera sees and would meet the sheet itself.
+        if (!from_behind && light.shadowed != 0u && light.kind == 0u && i == shadow.main_light && ao.contact_steps > 0u) {
             s = s * textureLoad(ao_small, coord, 0).g;
         }
         let ck = cookie(i, light, p);
@@ -287,13 +305,22 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         if (shiny && light.size == 0.0) {
             shine = shine + specular_exposed(incident * s) * specular_lobe(n, l, view_dir, shine_power);
         }
+        // Wet sheen of the lamps; the main light's is added after the loop. Not of a glow either, nor from behind.
+        if (sheen_wet > 0.0 && light.kind != 0u && i != shadow.main_light && light.size == 0.0 && !from_behind) {
+            lamp_sheen = lamp_sheen + wet_lamp_sheen(p, rain_s.sheen_n, l, incident, s, sheen_wet);
+        }
         if (brushed && light.size == 0.0) {
             let arriving = luminance(incident) * s * saturate(ndl * 4.0);
             brush_toward = brush_toward + l * arriving;
             brush_amount = brush_amount + arriving;
         }
+        if (from_behind) {
+            let share = transmitted(dot(side, l), thin);
+            through = through + incident * (share * s);
+            tint_rgb = tint_rgb + light.color * (light.intensity * frame.exposure * share * atten * s * ck * light.tint);
+        }
         if (foliage) {
-            // Back light through the leaves when looking toward the light (foliage.translucency).
+            // Glow of cards and grass when looking toward the light (foliage.translucency), whatever way they face.
             direct_shadowed = direct_shadowed + incident * (s * frame.decal_params.y * pow(saturate(dot(view_dir, -l)), 4.0));
         }
         // D22 dye: color x direct_i x tint, added after the palette (direct_i = intensity x exposure x N·L x atten x s x cookie).
@@ -303,7 +330,7 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         penumbra = penumbra + w * 4.0 * s * (1.0 - s);
         terminator = terminator + w * (1.0 - smoothstep(0.0, shadow.terminator_width, abs(ndl)));
         if (i == shadow.main_light) {
-            main_s = s;
+            main_s = select(s, 0.0, from_behind);   // for the wet sheen, which light from behind does not give
             main_cookie = ck;
         }
     }
@@ -373,7 +400,7 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
 
     // D21 受光位置: light amount (direct x shadow x cookie, indirect x AO), soft-saturated.
     let indirect = probe.irradiance + luminance(frame.ambient);
-    let light_amount = ao_light_amount(luminance(direct_shadowed), indirect, ao_value, ao.direct, capsule_visibility);
+    let light_amount = ao_light_amount(luminance(direct_shadowed + through), indirect, ao_value, ao.direct, capsule_visibility);
     if (shadow.debug_view == 9u) {
         return debug_out(vec3f(1.0 - exp(-probe.irradiance * frame.light_scale)));
     }
@@ -386,13 +413,15 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     if (shadow.debug_view == 23u) {
         return debug_out(probe_blocked_view(p, n));
     }
+    if (shadow.debug_view == 27u) {
+        return debug_out(vec3f(light_position(luminance(through))));
+    }
     let x_light = light_position(light_amount);
     let albedo = albedo_t.rgb;
     let luma_ratio = clamp(luminance(albedo) / max(luminance(mat.avg_color), 1e-4), 0.0, 2.0);
     let x = x_light * mix(1.0, luma_ratio, frame.texture_luma_weight);
     // gbuffer.decal: rgb = weights of the decal secondary rows, a = darkening (soot, wet stains) of 受光位置.
     let decal = textureLoad(gbuffer_decal, coord, 0);
-    let rain_s = rain_surface(p, n, mat.wetness, mat.rain_dry);
     if (shadow.debug_view == 16u) {
         return debug_out(vec3f(rain_s.rain_wet, rain_s.puddle, rain_s.drop));
     }
@@ -402,7 +431,10 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     // decal soot x wet darkening x rain shading: lowers 受光位置 (palette) or the lit color (D35 lit).
     let surface_dark = (1.0 - decal.a * frame.decal_params.x) * wet_darkening(rain_s.wet) * rain_s.light;
     let light_pos = ramp(row, x) * surface_dark;
-    let t = albedo_t.a * mat.t;
+    var t = albedo_t.a * mat.t;
+    if (mat.transmission > 0.0) {
+        t = mat.t;   // the alpha is the thinness here
+    }
 
     if (shadow.debug_view == 4u) {
         return debug_out(vec3f(light_pos));
@@ -432,6 +464,9 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         var ambient_hue = ambient_light_hue(x_light);
         if (probe.weight > 0.0) {
             ambient_hue = mix(ambient_hue, palette_hue(probe.row, x_light), probe.weight);
+        }
+        if (thin > 0.0) {
+            direct_shadowed = direct_shadowed + through * palette_hue(mat.transmission_row, x_light);
         }
         let light = direct_shadowed * mix(1.0, ao_value, ao.direct) + ambient_hue * (indirect * ao_value * capsule_visibility);
         let weather_pos = smoothstep(0.0, 1.0, 1.0 - exp(-luminance(light) * frame.light_scale)) * surface_dark;
@@ -464,6 +499,11 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     }
     var c = base_color(pal, avg_lab, k, mat.coeff_a);
     c = apply_texture_detail(c, oklab_from_linear_srgb(albedo), avg_lab, t, k, mat.coeff_a);
+    if (thin > 0.0 && mat.transmission_row != NO_ROW) {
+        let share = transmitted_share(luminance(through) * mix(1.0, ao_value, ao.direct), light_amount);
+        let behind = sample_palette(mat.transmission_row, ramp(mat.transmission_row, x) * surface_dark);
+        c = transmitted_color(c, behind, apply_texture_detail(vec3f(0.0), oklab_from_linear_srgb(albedo), avg_lab, t, k, mat.coeff_a), share);
+    }
     // D22 ②: without a material secondary row, the probe's bounce row (light.<name>.bounce_row) tints the bounce light.
     if (w2 <= 0.0 && probe.weight > 0.0) {
         row2 = probe.row;
@@ -480,7 +520,7 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     c = edge_color_mix(c, row, edge);
     // Pen strokes: they need the lights, the palette and the row weights of this pixel, no texture of their own (架构地图 4.1).
     var strokes = 0.0;
-    if ((mat.flags & HATCH_FLAG) != 0u) {
+    if ((mat.flags & HATCH_FLAG) != 0u && !foliage) {   // cards and grass draw none and keep their side in the same bytes
         let mark = hatch_unpack(m.rgb, coord);
         if (mark.cover > 0.0) {
             // Streaks and grime on walls (weathering.wgsl); moss on roofs is no stain.
@@ -491,7 +531,7 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
                 density = hatch_place_density(mark, light_pos, edge, p, n, 1.0 - small * texture_ao, stain, 1.0 - hatch.pale_lines * pale);
             }
             if (!mark.long || hatch.light_cut < 1.0) {
-                density = mix(hatch_middle_density(mark, frag.xy, z, p, n, mat, row, indirect, probe_factor, stain), density, select(0.0, hatch.light_cut, mark.long));
+                density = mix(hatch_middle_density(mark, frag.xy, z, p, n, mat, row, indirect, probe_factor, stain, thin), density, select(0.0, hatch.light_cut, mark.long));
             }
             strokes = hatch_stroke(mark, density, length(p - frame.camera_pos)) * (1.0 - hatch.pale_ink * pale);
         }
@@ -502,6 +542,6 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
     if (strokes > 0.0) {
         c = mix(c, hatch_ink(row, row2, w2, decal.rgb), strokes);
     }
-    let color = oklab_gamut_clip(c) + tint_rgb + wet_sheen(p, rain_s.sheen_n, rain_s.wet, main_s, main_cookie) + rain_drop_sheen(p, rain_s, main_s, main_cookie);
+    let color = oklab_gamut_clip(c) + tint_rgb + wet_sheen(p, rain_s.sheen_n, rain_s.wet, main_s, main_cookie) + rain_drop_sheen(p, rain_s, main_s, main_cookie) + lamp_sheen;
     return vec4f(color, 1.0);
 }

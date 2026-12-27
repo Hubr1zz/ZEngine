@@ -7,7 +7,7 @@ using ZEngine.Simulation;
 
 namespace ZEngine.Games.Proto.Tests;
 
-/// <summary>Lamps of a streamed world that the game changes (<see cref="IGame.ChangeLights"/>), from its world into the picture of a session.</summary>
+/// <summary>Lamps of a streamed world that the game changes (<see cref="IPresentation.Light"/>), from its world into the picture of a session.</summary>
 public sealed class WorldLampTests
 {
     /// <summary>The game with a lamp that dims with every tick.</summary>
@@ -29,7 +29,7 @@ public sealed class WorldLampTests
 
         public InputFrame SampleInput(IInputSource source) => game.SampleInput(source);
 
-        public void ChangeLights(World world, ILightChanges lights) => lights.Set("entity.hall_lamp", new LightChange { Brightness = 1f - 0.25f * world.Tick });
+        public void Present(World world, IPresentation show) => show.Light("entity.hall_lamp", new LightChange { Brightness = 1f - 0.25f * world.Tick });
     }
 
     [Fact]
@@ -49,10 +49,11 @@ public sealed class WorldLampTests
         using var target = new OffscreenTarget(gpu, 64, 36);
         using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
         using var world = game.CreateWorld(1, FixedTimestep.DefaultTickRate);
+        var presentation = new Presentation(game, session, TextWriter.Null);
         var whole = 0f;
         for (var tick = 0; tick <= 4; tick++)
         {
-            session.ChangeLights(game, world);
+            presentation.Refresh(world);
             renderer.Render(target, new CameraPose(new Vector3(0f, 1.6f, 0f), 0f, 0f), settings, null);
             var lamp = scene.Lights.Where(light => light.Name == "hall_lamp").Sum(light => light.Intensity);
             if (tick == 0)

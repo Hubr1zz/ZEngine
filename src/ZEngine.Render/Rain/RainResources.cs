@@ -4,7 +4,7 @@ using ZEngine.WebGPU;
 
 namespace ZEngine.Render;
 
-/// <summary>WGSL <c>Rain</c> (rain.wgsl, 144 bytes, uniform): rain map placement, weather state, look parameters and the placement of a streamed world's rain map.</summary>
+/// <summary>WGSL <c>Rain</c> (rain_map.wgsl, 176 bytes, uniform): rain map placement, weather state, look parameters and the placement of a streamed world's rain map.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct RainUniforms
 {
@@ -33,6 +33,10 @@ public struct RainUniforms
     public ulong FarTiles;
     /// <summary>x = cells of the near layer along a cell of the far one, 0 = one map of a whole scene.</summary>
     public Vector4 Window;
+    /// <summary>x = light and dark sides of a ripple, y = strength of those on wet ground, z = their radius (m).</summary>
+    public Vector4 Ripples;
+    /// <summary>x = rain.water, y = share of the storm (<see cref="RainSettings.StormShare"/>).</summary>
+    public Vector4 Water;
 }
 
 /// <summary>
@@ -79,12 +83,19 @@ public sealed unsafe class RainResources : IDisposable
     /// <summary>The scene's rain map, or null (no rain.enabled, or a streamed world).</summary>
     public RainMap? Map => _map;
 
+    /// <summary>The scene knows where rain falls; without a map everything would count as open.</summary>
+    public bool HasMap => _map != null || _window != null;
+
+    /// <summary>Whether drops make rings on the water in the next frame.</summary>
+    public bool FallsOnWater { get; private set; }
+
     /// <summary>Writes the uniforms of the next frame.</summary>
     public void Upload(RainSettings settings, RainState state)
     {
+        FallsOnWater = HasMap && settings.Enabled && state.Rain > 0f && settings.Water > 0f;
         var uniforms = new RainUniforms
         {
-            Enabled = (_map != null || _window != null) && settings.Enabled ? 1u : 0u,
+            Enabled = HasMap && settings.Enabled ? 1u : 0u,
             Origin = _map?.Origin ?? Vector2.Zero,
             Cell = _map?.Cell ?? 1f,
             Width = (uint)(_map?.Width ?? 1),
@@ -93,7 +104,9 @@ public sealed unsafe class RainResources : IDisposable
             State = new Vector4(state.Rain, state.Surface, state.Puddle, state.DrySeconds),
             Surface = new Vector4(settings.Wall, settings.Streaks, settings.PuddleNoise, settings.PuddleNoiseScale),
             Look = new Vector4(settings.PuddleDarken, settings.DropDensity, settings.DropRadius, settings.DropSlide),
+            Ripples = new Vector4(settings.RippleLight, settings.RippleDamp, settings.RippleRadius, 0f),
             Moisture = new Vector4(settings.MoistureWetLow, settings.MoistureWetHigh, settings.MoistureDry, settings.MoistureWet),
+            Water = new Vector4(settings.Water, settings.StormShare(state.Rain), 0f, 0f),
         };
         if (_window != null)
         {

@@ -11,7 +11,7 @@ public readonly record struct RainEave(Vector3 A, Vector3 B, float Floor)
 
 /// <summary>
 /// Rain map (docs/雨淋潮湿.md 第 4 节): the highest scene surface over each cell of a grid on the rain projection plane,
-/// rasterized on the CPU from the scene triangles when the scene loads (derived data, never saved). A world point p falls
+/// rasterized on the CPU from the scene triangles and the water at rest when the scene loads (derived data, never saved). A world point p falls
 /// in cell ((p.x + p.y tilt.x - origin.x) / cell, (p.z + p.y tilt.y - origin.y) / cell) (where a drop through p
 /// lands at height 0) and is in the rain when it is not
 /// below that height. A second channel holds the puddle potential (lowness, flatness and the author mask), and
@@ -47,7 +47,10 @@ public sealed class RainMap
     public Vector2 Tilt { get; }
     /// <summary>Row-major (x fastest) top surface heights, <see cref="Empty"/> where nothing covers the cell.</summary>
     public float[] Heights { get; }
-    /// <summary>Row-major puddle potential 0..1.</summary>
+    /// <summary>What the texture holds in place of the puddle potential of a cell under water. Same as RAIN_FLOODED in rain_map.wgsl.</summary>
+    public const float Flooded = -1f;
+
+    /// <summary>Row-major puddle potential 0..1, <see cref="Flooded"/> where the height is that of the water.</summary>
     public float[] Potential { get; }
     public IReadOnlyList<RainEave> Eaves { get; }
 
@@ -69,7 +72,7 @@ public sealed class RainMap
         var (x, y) = CellOf(p);
         if (x < 0 || y < 0 || x >= Width || y >= Height)
             return 0f;
-        return Potential[y * Width + x];
+        return MathF.Max(Potential[y * Width + x], 0f);
     }
 
     /// <summary>True when nothing above <paramref name="p"/> (more than <paramref name="bias"/>) blocks the rain.</summary>
@@ -81,12 +84,19 @@ public sealed class RainMap
         return ((int)MathF.Floor(q.X), (int)MathF.Floor(q.Y));
     }
 
-    /// <summary>Rasterizes the scene's mesh instances (foliage cards excluded: they do not stop rain).</summary>
+    /// <summary>
+    /// Rasterizes the scene's mesh instances and its water. Excluded: foliage cards, which do not stop rain, and scripted
+    /// movers, which are not where the map would keep them.
+    /// </summary>
     public static RainMap Build(Scene scene, RainSettings settings)
     {
         var triangles = new List<(Vector3 A, Vector3 B, Vector3 C)>();
-        foreach (var instance in scene.Instances)
+        var movers = scene.Movers.Select(mover => mover.Instance).ToHashSet();
+        for (var k = 0; k < scene.Instances.Count; k++)
         {
+            if (movers.Contains(k))
+                continue;
+            var instance = scene.Instances[k];
             if (instance.MaterialIndex >= 0 && instance.MaterialIndex < scene.Materials.Count && scene.Materials[instance.MaterialIndex].Foliage)
                 continue;
             var mesh = scene.Meshes[instance.MeshIndex];
@@ -95,7 +105,7 @@ public sealed class RainMap
             for (var i = 0; i + 2 < idx.Length; i += 3)
                 triangles.Add((Vertex(v, idx[i], instance.World), Vertex(v, idx[i + 1], instance.World), Vertex(v, idx[i + 2], instance.World)));
         }
-        return Build(triangles, settings);
+        return Build(triangles, settings, scene.Water);
     }
 
     internal static Vector3 Vertex(float[] vertices, uint index, Matrix4x4 world)
@@ -104,8 +114,8 @@ public sealed class RainMap
         return Vector3.Transform(new Vector3(vertices[o], vertices[o + 1], vertices[o + 2]), world);
     }
 
-    /// <summary>Rasterizes world-space triangles (the testable core of <see cref="Build(Scene, RainSettings)"/>).</summary>
-    public static RainMap Build(IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> triangles, RainSettings settings)
+    /// <summary>Rasterizes world-space triangles, then the water (the testable core of <see cref="Build(Scene, RainSettings)"/>).</summary>
+    public static RainMap Build(IReadOnlyList<(Vector3 A, Vector3 B, Vector3 C)> triangles, RainSettings settings, WaterPatch? water = null)
     {
         var tilt = settings.Tilt;
         var min = new Vector2(float.MaxValue);
@@ -133,6 +143,9 @@ public sealed class RainMap
         Array.Fill(heights, Empty);
         foreach (var (a, b, c) in triangles)
             Rasterize(heights, width, height, min, cell, tilt, a, b, c);
+        var flooded = new List<int>();
+        if (water != null)
+            Flood(heights, width, min, cell, tilt, water, flooded);
         var potential = new float[heights.Length];
         ComputePotential(heights, potential, width, height, cell, settings, 0);
         var eaves = new List<RainEave>();
@@ -141,7 +154,28 @@ public sealed class RainMap
         eaves = [.. eaves.OrderByDescending(eave => eave.Length).Take(MaxEaves)];
         var map = new RainMap(min, cell, width, height, tilt, heights, potential, eaves);
         ApplyMasks(settings.PuddleMasks, heights, potential, width, min, cell, tilt);
+        foreach (var i in flooded)
+            potential[i] = Flooded;
         return map;
+    }
+
+    /// <summary>
+    /// Raises the cells whose top surface lies under water to the level of the water at rest, so the rain ends there and the
+    /// bed is sheltered; <paramref name="flooded"/> gets their indices (no puddles there).
+    /// </summary>
+    private static void Flood(float[] heights, int width, Vector2 origin, float cell, Vector2 tilt, WaterPatch water, List<int> flooded)
+    {
+        var level = water.Level;
+        for (var i = 0; i < heights.Length; i++)
+        {
+            if (heights[i] >= level)
+                continue;
+            var point = World(new Vector2(i % width + 0.5f, i / width + 0.5f), level, origin, cell, tilt);
+            if (!water.Covers(point.X, point.Z))
+                continue;
+            heights[i] = level;
+            flooded.Add(i);
+        }
     }
 
     /// <summary>Raises the cells under a triangle to its height; <paramref name="origin"/> is the projection-plane corner of cell (0, 0).</summary>

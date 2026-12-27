@@ -88,7 +88,7 @@ public sealed class RenderFeatureContext
     private readonly List<(PendingPass Pass, bool Timed)>[] _stages = [[], [], []];
     private readonly List<IDisposable> _owned;
 
-    internal RenderFeatureContext(RenderGraph graph, SceneResources scene, ShadowResources shadows, FroxelResources froxels, GpuDrivenResources gpuDriven, RainResources rain, RenderClock clock, TextWriter log, List<IDisposable> owned)
+    internal RenderFeatureContext(RenderGraph graph, SceneResources scene, ShadowResources shadows, FroxelResources froxels, GpuDrivenResources gpuDriven, RainResources rain, ClusterResources cluster, RenderClock clock, TextWriter log, List<IDisposable> owned)
     {
         _graph = graph;
         _owned = owned;
@@ -97,6 +97,7 @@ public sealed class RenderFeatureContext
         Froxels = froxels;
         GpuDriven = gpuDriven;
         Rain = rain;
+        Cluster = cluster;
         Clock = clock;
         Log = log;
     }
@@ -121,6 +122,9 @@ public sealed class RenderFeatureContext
     internal GpuDrivenResources GpuDriven { get; }
 
     internal RainResources Rain { get; }
+
+    /// <summary>The cluster grid of the main view: which lights a forward object walks (cluster.wgsl).</summary>
+    internal ClusterResources Cluster { get; }
 
     /// <summary>False while the engine's own features register: their passes write the timers they always had.</summary>
     internal bool Timed { get; set; } = true;

@@ -1,0 +1,22 @@
+# Ripple in the film of water where drops keep falling on one place: in the hit list of drip.particle
+# (docs/粒子系统.md 2.4). Rain on open ground has its ripples in the wet surface itself (rain.ripples), without particles.
+spawn = lifetime size brightness
+spawn.lifetime.min = 0.4
+spawn.lifetime.max = 0.6
+# Diameter at the end.
+spawn.size.min = 0.1
+spawn.size.max = 0.18
+spawn.brightness.min = 0.7
+spawn.brightness.max = 1.3
+
+render = ring light fade
+render.ring.width = 0.08
+render.ring.min_px = 1
+render.ring.soft_depth = 0.04
+render.ring.reactive = 0.5
+render.light.row = atmosphere
+render.light.brightness = 0.17
+render.light.phase_g = 0
+render.light.ambient = 0.4
+render.fade.in = 0.05
+render.fade.out = 0.8

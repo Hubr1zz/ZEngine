@@ -154,8 +154,9 @@ fn surface(v: VsOut, front: bool) -> GBufferOut {
         out.material = vec4u((out.material.rg & vec2u(0xFFu)) | brush_axis_pack(t), out.material.ba);
     }
     // rgb = baseColorFactor x vertex color x texture; a = per-pixel t mask (1 until there is a t texture), the lighting
-    // pass multiplies it by the material t. Materials with brush_light keep their brush relief there (lit has no t).
-    out.albedo = vec4f(v.color * base.rgb, select(1.0, base.a, mat.brush_light > 0.0));
+    // pass multiplies it by the material t. Materials with brush_light keep their brush relief there (lit has no t), those
+    // with transmission how thin the pixel is.
+    out.albedo = vec4f(v.color * base.rgb, select(1.0, base.a, mat.brush_light > 0.0 || mat.transmission > 0.0));
     if (mat.emissive != 0u && mat.has_emissive_color != 0u) {
         out.albedo = vec4f(mat.emissive_color, 1.0);
     }

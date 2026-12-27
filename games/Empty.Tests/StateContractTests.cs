@@ -23,6 +23,8 @@ public sealed class StateContractTests
         // Creatures give up their bodies, walk the graph, meet and get bodies again on the way (OffscreenWorldTests).
         using (var ecology = new OffscreenWorldTests.Ecology())
             contract.Check("ecology", ecology.NewWorld, OffscreenWorldTests.InputAt, OffscreenWorldTests.End, [307, 1700, 3333], world => ecology.Bind(world));
+        // Rain that comes and goes, a spout and a wanderer: the scene of the examples of what a game shows (PresentTests).
+        contract.Check("present", () => PresentTests.NewWorld(PresentTests.Short), Still, 600, [0, 130, 400]);
         contract.AssertCoversRegistry();
     }
 

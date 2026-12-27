@@ -22,8 +22,8 @@ public sealed record MeshLodSettings
     /// <summary>lod.cull: smaller models are not drawn (only models with several levels).</summary>
     public float Cull { get; init; } = 0.004f;
 
-    /// <summary>lod.shadow_bias: how many levels coarser the shadow is in the cascades after the first.</summary>
-    public int ShadowBias { get; init; } = 1;
+    /// <summary>lod.shadow_bias: how many levels coarser than the picture the shadow is in the cascades after the first; from 1 on, the enlarged leaves of the coarser level can throw dark spots on the drawn ones.</summary>
+    public int ShadowBias { get; init; }
 
     /// <summary>lod.shadow_cull: smaller models cast no shadow (only models with several levels).</summary>
     public float ShadowCull { get; init; } = 0.02f;

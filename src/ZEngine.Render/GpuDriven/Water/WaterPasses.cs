@@ -96,7 +96,8 @@ public sealed unsafe class WaterSimPass(GpuDrivenResources resources) : IRenderP
 
 /// <summary>
 /// Shallow-water surface (S5, water.wgsl), an engine render feature at <see cref="RenderStage.Forward"/> (D32): after
-/// FogApply, premultiplied blend over <c>hdr.fog</c>, fogged by the water itself from the froxel volume (D35); writes depth
+/// FogApply, premultiplied blend over <c>hdr.fog</c>, lit by the lights of each pixel's cluster cell with their shadow maps
+/// (cluster.wgsl, shade_light.wgsl), fogged by the water itself from the froxel volume (D35); writes depth
 /// and blends its motion vector into <c>gbuffer.motion</c> by coverage, so TAA and the particles treat it as a surface.
 /// Timed as span "water".
 /// </summary>
@@ -106,24 +107,34 @@ public sealed unsafe class WaterPass : IRenderPass
     private readonly SceneResources _scene;
     private readonly ShadowResources _shadows;
     private readonly FroxelResources _froxels;
+    private readonly RainResources _rain;
+    private readonly ClusterResources _cluster;
     private readonly GBufferLayout _layout;
     private readonly string _motion;
     private readonly string[] _reads;
     private readonly string[] _writes;
     private SceneBindings? _bindings;
-    private WGPUShaderModuleImpl* _shader;
     private WGPUBindGroupLayoutImpl* _waterLayout;
     private WGPUPipelineLayoutImpl* _pipelineLayout;
-    private WGPURenderPipelineImpl* _pipeline;
+    private Surface? _dry;
+    private Surface? _rained;
+    private Surface? _reflecting;
+    private Surface? _rainedReflecting;
     private WGPUBindGroupImpl* _waterGroup;
     private int _froxelGeneration = -1;
+    /// <summary>The planar reflection in the water group and its generation; null = the placeholder.</summary>
+    private PlanarReflection? _reflection;
+    private int _reflectionGeneration;
+    private GpuTexture? _noReflection;
 
-    public WaterPass(GpuDrivenResources resources, SceneResources scene, ShadowResources shadows, FroxelResources froxels, GBufferLayout layout)
+    public WaterPass(GpuDrivenResources resources, SceneResources scene, ShadowResources shadows, FroxelResources froxels, RainResources rain, ClusterResources cluster, GBufferLayout layout)
     {
+        _cluster = cluster;
         _resources = resources;
         _scene = scene;
         _shadows = shadows;
         _froxels = froxels;
+        _rain = rain;
         _layout = layout;
         _motion = layout.Colors.First(channel => channel.Name == "gbuffer.motion").Name;
         _reads = [.. SceneBindings.Reads, FogApplyPass.Output];
@@ -143,8 +154,8 @@ public sealed unsafe class WaterPass : IRenderPass
             return;
         var gpu = graph.Gpu;
         var stages = WGPU.WGPUShaderStage_Vertex | WGPU.WGPUShaderStage_Fragment;
-        _shader = gpu.CreateShader("water.wgsl", ShaderLibrary.Load("common.wgsl") + ShaderLibrary.Load("scene_common.wgsl") + ShaderLibrary.Load("shade_fog.wgsl") + ShaderLibrary.Load("water_common.wgsl") + ShaderLibrary.Load("water.wgsl"));
         _bindings = new SceneBindings(graph, _scene, _shadows, "water");
+        _noReflection = new GpuTexture(gpu, "water.no_reflection", 1, 1, LightingPass.OutputFormat, WGPU.WGPUTextureUsage_TextureBinding);
         _waterLayout = GpuHelpers.CreateBindGroupLayout(gpu, "water.bgl",
         [
             GpuHelpers.BufferLayout(0, WGPU.WGPUShaderStage_Vertex, WGPUBufferBindingType.Uniform),
@@ -154,14 +165,32 @@ public sealed unsafe class WaterPass : IRenderPass
             GpuHelpers.BufferLayout(4, WGPU.WGPUShaderStage_Vertex, WGPUBufferBindingType.ReadOnlyStorage),
             GpuHelpers.Texture3DLayout(5, WGPU.WGPUShaderStage_Fragment),
             GpuHelpers.SamplerLayout(6, WGPU.WGPUShaderStage_Fragment),
+            GpuHelpers.TextureLayout(7, WGPU.WGPUShaderStage_Fragment, WGPUTextureSampleType.Float),
+            GpuHelpers.BufferLayout(8, WGPU.WGPUShaderStage_Fragment, WGPUBufferBindingType.Uniform),
+            GpuHelpers.TextureArrayLayout(9, WGPU.WGPUShaderStage_Fragment, WGPUTextureSampleType.UnfilterableFloat),
+            .. ClusterResources.LayoutEntries(10, WGPU.WGPUShaderStage_Fragment),
         ]);
         _pipelineLayout = GpuHelpers.CreatePipelineLayout(gpu, "water.layout", [(nint)_bindings.Layout, (nint)_waterLayout]);
-        var motionFormat = _layout.Colors.First(channel => channel.Name == _motion).Format;
-        _pipeline = GpuDrivenPipelines.CreateRender(gpu, "water", _pipelineLayout, _shader, [RenderStages.ColorFormat, motionFormat], new PipelineState("fs_water", _layout.Depth.Format, PremultipliedBlend: true, VertexEntry: "vs_water"));
+        // Also while the reflection is off or no rain can fall: made here, hot reload knows their files. The surface without them
+        // runs a shader that knows nothing of them, so its picture does not change by a rounding either.
+        _dry = CreateSurface(gpu, "water_sky.wgsl", false);
+        _rained = CreateSurface(gpu, "water_sky.wgsl", true);
+        _reflecting = CreateSurface(gpu, "water_reflection.wgsl", false);
+        _rainedReflecting = CreateSurface(gpu, "water_reflection.wgsl", true);
     }
 
-    /// <summary>The water group holds the fog volume, so it is rebuilt when the volume is replaced.</summary>
-    private void RebuildWaterGroup(GpuDevice gpu, WaterSystem water)
+    /// <summary>Complete WGSL source; <paramref name="surroundings"/>: the file with what the surface mirrors, <paramref name="rained"/>: with the rings of the drops.</summary>
+    private static string Source(string surroundings, bool rained) => $"const WATER_RAINED: bool = {(rained ? "true" : "false")};\n" + ShaderLibrary.Load("common.wgsl") + ShaderLibrary.Load("scene_common.wgsl") + ShaderLibrary.Load("cluster.wgsl") + ShaderLibrary.Load("shade_light.wgsl") + ShaderLibrary.Load("shade_fog.wgsl") + ShaderLibrary.Load("water_common.wgsl") + ShaderLibrary.Load("rain_map.wgsl") + ShaderLibrary.Load("water_rain.wgsl") + ShaderLibrary.Load("water.wgsl") + ShaderLibrary.Load(surroundings);
+
+    private Surface CreateSurface(GpuDevice gpu, string surroundings, bool rained)
+    {
+        var shader = gpu.CreateShader(surroundings == "water_sky.wgsl" ? "water.wgsl" : surroundings, Source(surroundings, rained));
+        var motionFormat = _layout.Colors.First(channel => channel.Name == _motion).Format;
+        return new Surface(shader, GpuDrivenPipelines.CreateRender(gpu, "water", _pipelineLayout, shader, [RenderStages.ColorFormat, motionFormat], new PipelineState("fs_water", _layout.Depth.Format, PremultipliedBlend: true, VertexEntry: "vs_water")));
+    }
+
+    /// <summary>The water group holds the fog volume and the planar reflection, so it is rebuilt when one of them is replaced.</summary>
+    private void RebuildWaterGroup(GpuDevice gpu, WaterSystem water, WGPUTextureViewImpl* reflection)
     {
         if (_waterGroup != null)
             WGPU.BindGroupRelease(_waterGroup);
@@ -174,6 +203,10 @@ public sealed unsafe class WaterPass : IRenderPass
             GpuHelpers.BufferEntry(4, water.PrevDepthBuffer, water.CellBytes),
             GpuHelpers.TextureEntry(5, _froxels.IntegratedView),
             GpuHelpers.SamplerEntry(6, _froxels.Sampler),
+            GpuHelpers.TextureEntry(7, reflection),
+            GpuHelpers.BufferEntry(8, _rain.UniformBuffer, (ulong)sizeof(RainUniforms)),
+            GpuHelpers.TextureEntry(9, _rain.Texture.View),
+            .. _cluster.Entries(10),
         ]);
         _froxelGeneration = _froxels.Generation;
     }
@@ -185,8 +218,21 @@ public sealed unsafe class WaterPass : IRenderPass
         if (water == null || !water.Visible)
             return;
         var graph = context.Graph;
-        if (_froxelGeneration != _froxels.Generation || _waterGroup == null)
-            RebuildWaterGroup(graph.Gpu, water);
+        var reflection = _noReflection!.View;
+        var reflectionGeneration = 0;
+        var surface = _rain.FallsOnWater ? _rained! : _dry!;
+        var mirrored = water.Reflection is { Active: true } active ? active : null;
+        if (mirrored != null)
+        {
+            mirrored.Execute(context.Encoder);
+            reflection = mirrored.View;
+            reflectionGeneration = mirrored.Generation;
+            surface = _rain.FallsOnWater ? _rainedReflecting! : _reflecting!;
+        }
+        if (_froxelGeneration != _froxels.Generation || _reflection != mirrored || _reflectionGeneration != reflectionGeneration || _waterGroup == null)
+            RebuildWaterGroup(graph.Gpu, water, reflection);
+        _reflection = mirrored;
+        _reflectionGeneration = reflectionGeneration;
         var depth = new WGPURenderPassDepthStencilAttachment { view = graph.Texture(_layout.Depth.Name).View, depthLoadOp = WGPULoadOp.Load, depthStoreOp = WGPUStoreOp.Store };
         Span<WGPURenderPassColorAttachment> colors =
         [
@@ -194,7 +240,7 @@ public sealed unsafe class WaterPass : IRenderPass
             new WGPURenderPassColorAttachment { view = graph.Texture(_motion).View, depthSlice = WGPU.WGPU_DEPTH_SLICE_UNDEFINED, loadOp = WGPULoadOp.Load, storeOp = WGPUStoreOp.Store },
         ];
         var pass = GpuHelpers.BeginPass(context.Encoder, "water"u8, colors, &depth, _resources.Spans?.Writes(GpuDrivenResources.SpanWater));
-        WGPU.RenderPassEncoderSetPipeline(pass, _pipeline);
+        WGPU.RenderPassEncoderSetPipeline(pass, surface.Pipeline);
         WGPU.RenderPassEncoderSetBindGroup(pass, 0, _bindings!.Group(graph), 0, null);
         WGPU.RenderPassEncoderSetBindGroup(pass, 1, _waterGroup, 0, null);
         WGPU.RenderPassEncoderDraw(pass, water.VertexCount, 1, 0, 0);
@@ -206,19 +252,32 @@ public sealed unsafe class WaterPass : IRenderPass
         if (_waterGroup != null)
             WGPU.BindGroupRelease(_waterGroup);
         _waterGroup = null;
-        if (_pipeline != null)
-            WGPU.RenderPipelineRelease(_pipeline);
-        _pipeline = null;
+        _dry?.Dispose();
+        _rained?.Dispose();
+        _reflecting?.Dispose();
+        _rainedReflecting?.Dispose();
+        _dry = _rained = _reflecting = _rainedReflecting = null;
         if (_pipelineLayout != null)
             WGPU.PipelineLayoutRelease(_pipelineLayout);
         _pipelineLayout = null;
         if (_waterLayout != null)
             WGPU.BindGroupLayoutRelease(_waterLayout);
         _waterLayout = null;
-        if (_shader != null)
-            WGPU.ShaderModuleRelease(_shader);
-        _shader = null;
         _bindings?.Dispose();
         _bindings = null;
+        _noReflection?.Dispose();
+        _noReflection = null;
+    }
+
+    /// <summary>One variant of the surface: its shader and pipeline.</summary>
+    private sealed class Surface(WGPUShaderModuleImpl* shader, WGPURenderPipelineImpl* pipeline) : IDisposable
+    {
+        public WGPURenderPipelineImpl* Pipeline { get; } = pipeline;
+
+        public void Dispose()
+        {
+            WGPU.RenderPipelineRelease(Pipeline);
+            WGPU.ShaderModuleRelease(shader);
+        }
     }
 }

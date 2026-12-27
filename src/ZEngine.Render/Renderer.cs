@@ -52,7 +52,9 @@ public sealed unsafe partial class Renderer : IDisposable
     private PostZones _postZones;
     private readonly BloomState _bloom = new();
     private readonly SmaaState _smaa = new();
+    private readonly StormState _storm = new();
     private readonly GrassSheetResources? _sheet;
+    private PlanarReflection? _reflection;
     private readonly RenderGraph _graph;
     private float _farPlane;
     private (Vector3 Min, Vector3 Max) _bounds;
@@ -137,9 +139,9 @@ public sealed unsafe partial class Renderer : IDisposable
         _graph.Add(() => new ContactShadowPass(_scene, _shadows, _ao));
         _graph.Add(() => new SsaoPass(_scene, _shadows, _ao));
         _graph.Add(() => new LightingPass(_scene, _shadows, _graph.Layout, _ao, _rain, _cluster, _hatch));
-        _graph.Add(() => new FroxelPass(_scene, _shadows, _froxels));
+        _graph.Add(() => new FroxelPass(_scene, _shadows, _froxels, _cluster));
         _graph.Add(() => new FogApplyPass(_scene, _shadows, _froxels, _outline));
-        var stages = new RenderFeatureContext(_graph, _scene, _shadows, _froxels, _gpuDriven, _rain, _clock, _log, _featureResources);
+        var stages = new RenderFeatureContext(_graph, _scene, _shadows, _froxels, _gpuDriven, _rain, _cluster, _clock, _log, _featureResources);
         if (scene.Source?.Single<GrassSheetComponent>() is var (sheetEntity, sheet))
             _sheet = new GrassSheetResources(gpu, sheetEntity.World.Translation, sheet, _log);
         _particlePass = AddFeatures(stages, features);
@@ -171,8 +173,11 @@ public sealed unsafe partial class Renderer : IDisposable
     private ParticlePass AddFeatures(RenderFeatureContext stages, IReadOnlyList<IRenderFeature>? features)
     {
         if (_sheet != null)
-            new GrassSheetFeature(_sheet).AddPasses(stages);
+            new GrassSheetFeature(_sheet, _cluster).AddPasses(stages);
         new SmaaFeature(_smaa).AddPasses(stages);
+        // Only where rain can fall: the copy of the picture it reads takes memory even in fair weather.
+        if (_rain.HasMap)
+            new StormFeature(_storm).AddPasses(stages);
         stages.Timed = false;
         new WaterFeature().AddPasses(stages);
         var particles = new ParticleFeature();
@@ -268,6 +273,11 @@ public sealed unsafe partial class Renderer : IDisposable
     /// <summary>The scene's rain map (docs/雨淋潮湿.md 第 4 节), or null.</summary>
     public RainMap? RainMap => _rain.Map;
 
+    /// <summary>The scene has drops that fall from the sky (rain.fall_type).</summary>
+    public bool HasFallingRain => _particlePass.HasEmitter(RainScene.FallName);
+
+    public bool HasWater => _scene.Scene.Water != null;
+
     /// <summary>The cluster grid of the last frame (lights and decals per cell) and the CPU time of its build.</summary>
     public ClusterResources Cluster => _cluster;
 
@@ -283,9 +293,22 @@ public sealed unsafe partial class Renderer : IDisposable
 
     /// <summary>
     /// Presentation movers that disturb grass and water (S5; xyz centre, w radius, at most 4, the first is the player the
-    /// grass window follows), replacing the scene's scripted movers.
+    /// grass window follows), replacing the scene's scripted movers or, with <paramref name="keepScripted"/>, joining them
+    /// (<see cref="PresentationMovers.Set"/>). They stay until set again or <see cref="ClearMovers"/>.
     /// </summary>
-    public void SetMovers(ReadOnlySpan<Vector4> movers) => _gpuDriven.Movers.Set(movers);
+    public void SetMovers(ReadOnlySpan<Vector4> movers, bool keepScripted = false) => _gpuDriven.Movers.Set(movers, keepScripted);
+
+    /// <summary>
+    /// How much of what its rate schedules the scene's particle emitter <paramref name="emitter"/> (name of its entity) spawns
+    /// from the next frame on: 0..1, 0 = off (<see cref="ParticlePass.SetShare"/>). False when the scene has no such emitter.
+    /// </summary>
+    public bool SetEmitterShare(string emitter, float share) => _particlePass.SetShare(emitter, share);
+
+    /// <summary>Every particle emitter spawns as the scene text says again (the game that switched them has ended).</summary>
+    public void ResetEmitterShares() => _particlePass.ResetShares();
+
+    /// <summary>Back to the scene's scripted movers alone (the game that set others has ended).</summary>
+    public void ClearMovers() => _gpuDriven.Movers.Clear();
 
     /// <summary>
     /// Re-bakes and uploads the palette texture (palette hot reload); material rows stay as loaded. The probe bake key
@@ -585,9 +608,12 @@ public sealed unsafe partial class Renderer : IDisposable
         if (_rain.Map != null)
         {
             _particlePass.SetThrottle(RainScene.DripPrefix, weather.Surface);
-            _particlePass.SetThrottle(RainScene.FallName, weather.Rain);
+            _particlePass.SetThrottle(RainScene.FallName, settings.Rain.FallShare(weather.Rain));
+            _particlePass.SetThrottle(RainScene.StormName, settings.Rain.StormShare(weather.Rain));
         }
+        SetSplashes(settings.Rain);
         _rainEmitters?.Update(_particlePass, camera.Position, weather, settings.Rain, _clock.Steps * RenderClock.StepSeconds);
+        _storm.Values = Storm(settings, weather, atmosphere[AtmosphereField.ProbeSkyIntensity]);
         _bloom.Enabled = bloomOn;
         _smaa.Enabled = settings.SmaaEnabled && settings.DebugView == DebugView.None;
         _bloom.Mips = settings.BloomMips;
@@ -636,6 +662,7 @@ public sealed unsafe partial class Renderer : IDisposable
             BloomScatter = settings.BloomScatter,
         };
         _gpu.Write(_scene.FogBuffer, fog);
+        PrepareReflection(settings, new ReflectionFrame(camera, view, projection, taa.Active ? taa.Jitter : Vector2.Zero, target.Width, target.Height, atmosphere.HasFog, regionPalettes.Regions.Count > 0), frame, fog);
 
         var encoder = WGPU.DeviceCreateCommandEncoder(_gpu.Device, null);
         _hatch.Bake(encoder);
@@ -650,6 +677,7 @@ public sealed unsafe partial class Renderer : IDisposable
         _timer?.Resolve(encoder);
         _gpuDriven.Spans?.Resolve(encoder);
         _graph.PassSpans?.Resolve(encoder);
+        _reflection?.EncodeStats(encoder);
         _gpuDriven.EncodeStats(encoder);
         _scene.Draws.EncodeStats(encoder);
         var commands = WGPU.CommandEncoderFinish(encoder, null);
@@ -666,9 +694,62 @@ public sealed unsafe partial class Renderer : IDisposable
         var gpuTimings = _timer?.Read(converging, taa.Active);
         _gpuDriven.Spans?.Read();
         _graph.PassSpans?.Read();
+        _reflection?.ReadStats();
         _gpuDriven.ReadStats();
         _scene.Draws.ReadStats();
         return new FrameStats(true, Stopwatch.GetElapsedTime(start, end).TotalMilliseconds, Stopwatch.GetElapsedTime(submit, end).TotalMilliseconds, gpuTimings);
+    }
+
+    /// <summary>The planar reflection of the last frame it was on, or null (water.reflection).</summary>
+    internal PlanarReflection? Reflection => _reflection;
+
+    /// <summary>Hot reload: the reflection holds passes of its own, so it is made anew with the current shaders and code.</summary>
+    internal void DropReflection()
+    {
+        if (_gpuDriven.Water != null)
+            _gpuDriven.Water.Reflection = null;
+        _reflection?.Dispose();
+        _reflection = null;
+    }
+
+    /// <summary>Planar reflection of the water: made the first time it is on, so that without it nothing is allocated or run.</summary>
+    private void PrepareReflection(RenderSettings settings, in ReflectionFrame main, in FrameUniforms frame, in FogUniforms fog)
+    {
+        var water = _gpuDriven.Water;
+        if (water == null || !settings.GpuDriven.Water.Reflection || !water.Visible)
+        {
+            _reflection?.Skip();
+            return;
+        }
+        if (_reflection == null)
+        {
+            _reflection = new PlanarReflection(_gpu, _scene, _shadows, _gpuDriven, _rain, _hatch, _outline, water.Patch, () => _particlePass, _log);
+            water.Reflection = _reflection;
+        }
+        if (_timer != null)
+            _reflection.EnableTiming();
+        _reflection.Prepare(settings, main, frame, fog, _graph, _ao);
+        if (_reflection.Active)
+            water.ShowReflection(settings.GpuDriven.Water);
+    }
+
+    /// <summary>The storm over the finished picture (<see cref="StormPass"/>); <paramref name="sky"/> = light of the sky in the current atmosphere.</summary>
+    /// <summary>rain.splash_ground and rain.splash_water for the falling rain. How many splashes there are of a storm on the water is up to its emitter (<see cref="RainEmitters"/>).</summary>
+    private void SetSplashes(RainSettings rain)
+    {
+        var size = new Vector2(rain.SplashGround.Y, rain.SplashWater.Y);
+        var count = new Vector2(rain.SplashGround.X, rain.SplashWater.X);
+        _particlePass.SetHitScale(RainScene.FallName, count, size);
+        _particlePass.SetHitScale(RainScene.StormName, count, size);
+        _particlePass.SetHitScale(RainScene.StormWaterName, Vector2.One, size);
+    }
+
+    private StormUniforms Storm(RenderSettings settings, RainState weather, float sky)
+    {
+        if (!_rain.HasMap || !settings.Rain.Enabled || settings.DebugView != DebugView.None)
+            return default;
+        var storm = settings.Rain.Storm;
+        return new StormUniforms { Amount = settings.Rain.StormShare(weather.Rain), Smear = storm.Smear, Haze = storm.Haze, Spray = storm.Spray, Darken = storm.Darken, Color = settings.Rain.StormColor * sky, Time = _clock.Time % StormPass.TimePeriod };
     }
 
     /// <summary>The grass sheet covers what it stands on, so it sits out the debug views of the deferred passes (it has its own, sheet.debug).</summary>
@@ -709,6 +790,7 @@ public sealed unsafe partial class Renderer : IDisposable
     public void Dispose()
     {
         _graph.Dispose();
+        _reflection?.Dispose();
         DropRealtimeProbes();
         foreach (var resource in _featureResources)
             resource.Dispose();

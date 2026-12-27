@@ -1,0 +1,35 @@
+# The drops that a storm adds to rain.particle (rain.storm_type, docs/雨淋潮湿.md 第 13 节): longer streaks, more droplets.
+# Keep spawn.velocity.base in line with rain.tilt, as there.
+spawn = lifetime size velocity brightness
+spawn.lifetime.min = 1.2
+spawn.lifetime.max = 1.4
+spawn.size.min = 0.003
+spawn.size.max = 0.005
+spawn.velocity.base = 0 -9 0
+spawn.velocity.jitter = 0.05 0.5 0.05
+spawn.brightness.min = 0.4
+spawn.brightness.max = 1.0
+
+update = gravity drag
+update.gravity.accel = 0 -9.81 0
+update.drag.rate = 1.1
+
+collide = depth
+collide.depth.thickness = 0.6
+collide.depth.response = die
+
+# Where it lands: more and higher droplets than rain.particle (the type next to this file).
+hit = splash_storm
+hit.splash_storm.count = 6
+
+render = streak light fade
+render.streak.stretch = 0.05
+render.streak.min_px = 1
+render.streak.soft_depth = 0.05
+render.streak.reactive = 0.9
+render.light.row = atmosphere
+render.light.brightness = 0.35
+render.light.phase_g = 0.4
+render.light.ambient = 0.25
+render.fade.in = 0.05
+render.fade.out = 0.05

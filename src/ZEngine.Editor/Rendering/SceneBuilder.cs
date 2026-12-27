@@ -101,10 +101,7 @@ public sealed class SceneBuilder
             var path = MaterialsFile.PathFor(file.Path);
             if (!File.Exists(path))
                 continue;
-            var bytes = File.ReadAllBytes(path);
-            using var reader = new StreamReader(new MemoryStream(bytes));
-            MaterialsFile.Apply(scene, MaterialsFile.Parse(reader.ReadToEnd(), path), scene.PaletteOpen, path, allowGaps: true, owner: file.Path);
-            read(bytes);
+            MaterialsFile.Apply(scene, File.ReadAllBytes(path), path, scene.PaletteOpen, allowGaps: true, file.Path, read);
         }
     }
 }

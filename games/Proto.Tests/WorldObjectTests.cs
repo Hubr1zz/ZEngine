@@ -7,7 +7,7 @@ using ZEngine.Simulation;
 
 namespace ZEngine.Games.Proto.Tests;
 
-/// <summary>Things of a streamed world that the game moves (<see cref="IGame.MoveObjects"/>), from its world into the picture of a session.</summary>
+/// <summary>Things of a streamed world that the game moves (<see cref="IPresentation.Object"/>), from its world into the picture of a session.</summary>
 public sealed class WorldObjectTests
 {
     /// <summary>The game with a crate that goes 1 m to the right with every tick, and home after the third.</summary>
@@ -29,10 +29,10 @@ public sealed class WorldObjectTests
 
         public InputFrame SampleInput(IInputSource source) => game.SampleInput(source);
 
-        public void MoveObjects(World world, IObjectMoves objects)
+        public void Present(World world, IPresentation show)
         {
             if (world.Tick <= 3)
-                objects.Set("entity.test_crate", new Vector3(-2f + world.Tick, 1.2f, -3f), Quaternion.Identity);
+                show.Object("entity.test_crate", new Vector3(-2f + world.Tick, 1.2f, -3f), Quaternion.Identity);
         }
     }
 
@@ -70,13 +70,14 @@ public sealed class WorldObjectTests
             using var readback = new Readback(gpu, 128, 72);
             using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
             using var world = game.CreateWorld(1, FixedTimestep.DefaultTickRate);
+            var presentation = new Presentation(game, session, TextWriter.Null);
 
             var first = Draw(1f);
             var pictures = new List<byte[]> { first };
             for (var tick = 1; tick <= 4; tick++)
             {
                 world.Step(InputFrame.Neutral(game.Input));
-                session.MoveObjects(game, world);
+                presentation.AfterTick(world);
                 var start = Draw(0f);
                 var middle = Draw(0.5f);
                 pictures.Add(Draw(1f));
@@ -96,7 +97,7 @@ public sealed class WorldObjectTests
 
             byte[] Draw(float alpha)
             {
-                session.ShowObjects(game, world, alpha);
+                presentation.Frame(world, alpha);
                 renderer.Render(target, new CameraPose(new Vector3(0f, 1.6f, 0f), 0f, 0f), settings, readback);
                 return (byte[])readback.Pixels.Clone();
             }

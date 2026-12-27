@@ -8,7 +8,8 @@
     Top: hall (outside the zone) / in the doorway (1 m outside the box, half weight) / corridor (inside).
     Bottom: the same three as debug.view = vignette (white = untouched).
   - <Out>/compare/scene.png, 3x1: a2_shaft with post.vignette = 0 (as committed) / 0.5 / 0.5 as debug view.
-  - Off path: post.vignette = 0 with other inner / outer values must be byte-identical to the committed params.
+  - Off path: post.vignette = 0 with other inner / outer values must give the same picture as the committed
+    params, up to the blending order of the particles (tools/frame-diff.py).
   - GPU timing: a2_shaft --bench (300 frames) at 1920x1080, vignette and dither off vs on -> <Out>/bench.txt
     (present pass; D15 budget ~3 ms for the whole frame).
   Exit 1 when a run or check fails.
@@ -132,10 +133,9 @@ if ($images.Count -eq 3) { Join-Sheet 'scene' 3 $images 'a2_shaft: post.vignette
 # 3. Off path: strength 0 ignores the other keys.
 $shape = Invoke-Run 'offpath/shape' $shaft (New-Params $shaftParams 'shaft_shape' @{ 'post.vignette_inner' = '0.1'; 'post.vignette_outer' = '0.6' }) $size
 if ($shape -and $runs['off']) {
-    $a = (Get-FileHash (Join-Path $runs['off'] 'frame.png')).Hash
-    $b = (Get-FileHash (Join-Path $shape 'frame.png')).Hash
-    if ($a -ne $b) { Add-Failure 'off path: post.vignette = 0 with other inner / outer changed the picture' @() }
-    else { $report.Add('off path: post.vignette = 0 is byte-identical whatever inner / outer are') }
+    $difference = & python -I (Join-Path $root 'tools/frame-diff.py') (Join-Path $runs['off'] 'frame.png') (Join-Path $shape 'frame.png') 2>&1
+    if ($LASTEXITCODE -ne 0) { Add-Failure 'off path: post.vignette = 0 with other inner / outer changed the picture' $difference }
+    else { $report.Add("off path: post.vignette = 0 whatever inner / outer are: $difference") }
 }
 
 # 4. GPU timing of the present pass.

@@ -1,3 +1,4 @@
+using Roslyn.Utilities;
 using ZEngine.WebGPU;
 
 namespace ZEngine.Render;
@@ -91,12 +92,13 @@ internal sealed unsafe class MeshCullKernels(MeshDrawResources meshes, GpuDriven
     private bool _lateLayout;
 
     /// <summary>Encodes mark, offsets and place over <paramref name="views"/> views (dispatch y) in one compute pass.</summary>
-    public void Encode(GpuDevice gpu, WGPUCommandEncoderImpl* encoder, ReadOnlySpan<byte> label, int span, uint views)
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    public void Encode(GpuDevice gpu, WGPUCommandEncoderImpl* encoder, ReadOnlySpan<byte> label, WGPUPassTimestampWrites* timestamps, uint views)
     {
         if (_generation != meshes.Generation || _hizGeneration != gpuDriven.HizGeneration)
             RebuildGroups(gpu);
         var groups = GpuHelpers.Groups((int)meshes.Words, 64);
-        var pass = GpuHelpers.BeginComputePass(encoder, label, gpuDriven.Spans?.Writes(span));
+        var pass = GpuHelpers.BeginComputePass(encoder, label, timestamps);
         WGPU.ComputePassEncoderSetPipeline(pass, _mark);
         WGPU.ComputePassEncoderSetBindGroup(pass, 0, _markGroup, 0, null);
         WGPU.ComputePassEncoderDispatchWorkgroups(pass, groups, views, 1);
@@ -221,11 +223,12 @@ public sealed unsafe class MeshCullPass(MeshDrawResources meshes, GpuDrivenResou
 
     public void Setup(RenderGraph graph) => _kernels.Setup(graph.Gpu, late: false);
 
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Execute(in PassContext context)
     {
         if (meshes.MainRunCount == 0)
             return;
-        _kernels.Encode(context.Graph.Gpu, context.Encoder, "mesh_cull"u8, GpuDrivenResources.SpanMeshCull, (uint)meshes.CullViewCount);
+        _kernels.Encode(context.Graph.Gpu, context.Encoder, "mesh_cull"u8, gpuDriven.Spans?.Writes(GpuDrivenResources.SpanMeshCull), (uint)meshes.CullViewCount);
     }
 
     public void Dispose() => _kernels.Dispose();
@@ -250,11 +253,12 @@ public sealed unsafe class MeshLateCullPass(MeshDrawResources meshes, GpuDrivenR
 
     public void Setup(RenderGraph graph) => _kernels.Setup(graph.Gpu, late: true);
 
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Execute(in PassContext context)
     {
         if (!meshes.LateActive)
             return;
-        _kernels.Encode(context.Graph.Gpu, context.Encoder, "mesh_late"u8, GpuDrivenResources.SpanMeshLate, 1);
+        _kernels.Encode(context.Graph.Gpu, context.Encoder, "mesh_late"u8, gpuDriven.Spans?.Writes(GpuDrivenResources.SpanMeshLate), 1);
     }
 
     public void Dispose() => _kernels.Dispose();

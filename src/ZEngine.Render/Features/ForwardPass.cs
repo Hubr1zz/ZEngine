@@ -32,10 +32,11 @@ public readonly record struct ForwardOptions(ForwardBlend Blend = ForwardBlend.A
 /// group 0 = the scene group (lights, palette, shadow maps, cookies, probes, fog uniforms; fragment stage);
 /// group 1 = <c>vframe</c> (the frame uniforms for the vertex stage), <c>gbuffer_normal</c>, <c>froxel_volume</c> and
 /// <c>froxel_sampler</c> (for <c>forward_fog</c>), then <c>scene_color</c> when the pass reads the copy and
-/// <c>scene_depth</c> when it does not write depth;
+/// <c>scene_depth</c> when it does not write depth, then the cluster grid (<c>cluster</c>, <c>cluster_cells</c>,
+/// <c>cluster_items</c>: the lights a pixel walks);
 /// group 2 = a group of the pass's own (<see cref="CreateExtraLayout"/>, <see cref="ExtraGroup"/>).
 /// The shader starts with common.wgsl, scene_common.wgsl and the shared 受光, 调色板 and 雾 fragments
-/// (shade_light.wgsl, shade_palette.wgsl, shade_fog.wgsl), so a forward object lights, colors and fogs itself the way
+/// (cluster.wgsl, shade_light.wgsl, shade_surface.wgsl, shade_palette.wgsl, shade_fog.wgsl), so a forward object lights, colors and fogs itself the way
 /// the deferred passes do. Draw calls come from <see cref="Draw"/>; the pass is timed as its own GPU span.
 /// </summary>
 public abstract unsafe class ForwardPass : IRenderPass, ISceneColorReader
@@ -43,6 +44,7 @@ public abstract unsafe class ForwardPass : IRenderPass, ISceneColorReader
     private readonly SceneResources _scene;
     private readonly ShadowResources _shadows;
     private readonly FroxelResources _froxels;
+    private readonly ClusterResources _cluster;
     private readonly GBufferLayout _layout;
     private readonly ForwardOptions _options;
     private readonly string[] _reads;
@@ -63,6 +65,7 @@ public abstract unsafe class ForwardPass : IRenderPass, ISceneColorReader
         _scene = context.Scene;
         _shadows = context.Shadows;
         _froxels = context.Froxels;
+        _cluster = context.Cluster;
         _layout = context.Layout;
         _options = options;
         Name = name;
@@ -124,12 +127,15 @@ public abstract unsafe class ForwardPass : IRenderPass, ISceneColorReader
             text.Append("@group(1) @binding(4) var scene_color: texture_2d<f32>;\n");
         if (!options.WritesDepth)
             text.Append("@group(1) @binding(5) var scene_depth: texture_depth_2d;\n");
+        text.Append("@group(1) @binding(6) var<uniform> cluster: Cluster;\n");
+        text.Append("@group(1) @binding(7) var<storage, read> cluster_cells: array<vec2u>;\n");
+        text.Append("@group(1) @binding(8) var<storage, read> cluster_items: array<u32>;\n");
         text.Append("// ---- end generated ----\n");
         return text.ToString();
     }
 
-    /// <summary>common.wgsl, scene_common.wgsl, the shared shade_* fragments, the group 1 declarations, then <paramref name="shaders"/> (loaded through <see cref="ShaderLibrary"/>, so hot reload sees them).</summary>
-    protected string ForwardSource(params string[] shaders) => ShaderLibrary.Load("common.wgsl") + ShaderLibrary.Load("scene_common.wgsl") + ShaderLibrary.Load("shade_light.wgsl") + ShaderLibrary.Load("shade_palette.wgsl") + ShaderLibrary.Load("shade_fog.wgsl") + Bindings(_options) + string.Concat(shaders.Select(ShaderLibrary.Load));
+    /// <summary>common.wgsl, scene_common.wgsl, cluster.wgsl, the shared shade_* fragments, the group 1 declarations, then <paramref name="shaders"/> (loaded through <see cref="ShaderLibrary"/>, so hot reload sees them).</summary>
+    protected string ForwardSource(params string[] shaders) => ShaderLibrary.Load("common.wgsl") + ShaderLibrary.Load("scene_common.wgsl") + ShaderLibrary.Load("cluster.wgsl") + ShaderLibrary.Load("shade_light.wgsl") + ShaderLibrary.Load("shade_surface.wgsl") + ShaderLibrary.Load("shade_palette.wgsl") + ShaderLibrary.Load("shade_fog.wgsl") + Bindings(_options) + string.Concat(shaders.Select(ShaderLibrary.Load));
 
     public void Setup(RenderGraph graph)
     {
@@ -149,6 +155,7 @@ public abstract unsafe class ForwardPass : IRenderPass, ISceneColorReader
             entries.Add(GpuHelpers.TextureLayout(4, fragment, WGPUTextureSampleType.UnfilterableFloat));
         if (!_options.WritesDepth)
             entries.Add(GpuHelpers.TextureLayout(5, fragment, WGPUTextureSampleType.Depth));
+        entries.AddRange(ClusterResources.LayoutEntries(6, fragment));
         _inputLayout = GpuHelpers.CreateBindGroupLayout(gpu, $"{label}.forward.bgl", entries.ToArray());
         _sampler = GpuHelpers.CreateSampler(gpu, "forward.linear_clamp"u8, WGPUAddressMode.ClampToEdge, WGPUFilterMode.Linear, WGPUMipmapFilterMode.Nearest);
         _extraLayout = CreateExtraLayout(gpu);
@@ -205,6 +212,7 @@ public abstract unsafe class ForwardPass : IRenderPass, ISceneColorReader
             entries.Add(GpuHelpers.TextureEntry(4, graph.Texture(RenderStages.SceneColor).View));
         if (!_options.WritesDepth)
             entries.Add(GpuHelpers.TextureEntry(5, graph.Texture(RenderStages.Depth).View));
+        entries.AddRange(_cluster.Entries(6));
         _inputGroup = GpuHelpers.CreateBindGroup(graph.Gpu, $"{Name.ToLowerInvariant()}.forward.bg", _inputLayout, entries.ToArray());
         _generation = graph.Generation;
         _froxelGeneration = _froxels.Generation;

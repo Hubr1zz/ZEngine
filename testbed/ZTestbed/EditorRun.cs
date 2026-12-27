@@ -260,7 +260,7 @@ internal sealed class EditorGameHost : IEditorHost
     {
         var session = new EditorPlay(_options, _game, _scenes, scene, world, ParamsPath, _root, Palettes, CreateMenu);
         if (_audio != null)
-            session.Play.Ticked = _audio.AfterTick;
+            session.Play.Presentation.Audio = _audio.System;
         return session;
     }
 }
@@ -300,7 +300,7 @@ internal sealed class EditorPlay : IPlaySession
         _cells = _stream == null ? null : new StreamView(_stream);
         try
         {
-            Play = new PlaySession(options.ForScene(path), null, paramsPath, root, creatures, game, scenes.Stamp(ContentPaths.Reference(path, root), scene, world), _stream);
+            Play = new PlaySession(options.ForScene(path), null, paramsPath, root, creatures, game, scenes.Stamp(ContentPaths.Reference(path, root), scene, world), _stream, hasCreatures ? null : scene, world);
         }
         catch
         {

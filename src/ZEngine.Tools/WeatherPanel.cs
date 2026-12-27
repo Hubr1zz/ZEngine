@@ -6,7 +6,7 @@ using ZEngine.Tools.Kit;
 namespace ZEngine.Tools;
 
 /// <summary>
-/// 天气 panel (引擎内表现设计.md 第 21 条): rain intensity slider, 停雨 button and read-outs of the weather, the time of day, and
+/// 天气 panel (引擎内表现设计.md 第 21 条): rainfall slider, 停雨 button and read-outs of the weather, the time of day, and
 /// the shares of the atmosphere profiles (第 11 条). Plain values only: the host copies <see cref="Target"/> and the time into
 /// the simulation input (play, recorded in the replay) or into a local preview, and sets <see cref="Show"/> every frame.
 /// Outside play, 写回 asks the host to store the shown state in <c>rain.state</c> and <c>day.*</c>
@@ -19,6 +19,8 @@ public sealed class WeatherPanel
     private readonly UiField[] _shares = new UiField[AtmosphereSet.MaxProfiles];
     private AtmosphereSet? _set;
     private bool _writeBack;
+    private Vector2? _askedGround;
+    private Vector2? _askedWater;
     private float? _askedHour;
     private bool _isOpen;
 
@@ -43,6 +45,27 @@ public sealed class WeatherPanel
 
     /// <summary>Target rain intensity 0..1 set by the slider and 停雨.</summary>
     public float Target { get; set; }
+
+    /// <summary>The rain the game asks for (play, a game that decides its rain), or null: the panel is the only source.</summary>
+    public float? GameTarget { get; set; }
+
+    /// <summary>
+    /// With a <see cref="GameTarget"/>: <see cref="Target"/> overrides the game, from the moment the person moves the slider or
+    /// presses 停雨 until 交还游戏 (表现通道设计.md 第 2 节).
+    /// </summary>
+    public bool IsOverriding { get; set; }
+
+    /// <summary>The rain asked for right now: the panel's, or the game's while the panel does not override it.</summary>
+    internal float Asked => GameTarget is { } game && !IsOverriding ? game : Target;
+
+    /// <summary>Rainfall at which the storm of the scene begins (rain.storm); 1 = it has none.</summary>
+    public float StormStart { get; set; } = 1f;
+
+    /// <summary>The droplets of the rain on the ground: how many and how large, times what the particle types say. Null = the scene has no falling rain.</summary>
+    public Vector2? SplashGround { get; set; }
+
+    /// <summary>The same on water; null = the scene has none.</summary>
+    public Vector2? SplashWater { get; set; }
 
     /// <summary>The weather shown in the read-outs: rain, surface water, puddles, seconds since the rain stopped.</summary>
     public Vector4 Show { get; set; }
@@ -90,6 +113,14 @@ public sealed class WeatherPanel
         return hour;
     }
 
+    /// <summary>The droplets on the ground and on water the person chose since the last call, or null.</summary>
+    public (Vector2? Ground, Vector2? Water) TakeSplashes()
+    {
+        var asked = (_askedGround, _askedWater);
+        _askedGround = _askedWater = null;
+        return asked;
+    }
+
     /// <summary>True once after 写回 was clicked.</summary>
     public bool TakeWriteBack()
     {
@@ -104,7 +135,7 @@ public sealed class WeatherPanel
         if (!Available)
             return;
         ui.SameRow();
-        if (ui.Button("天气", UiButtonKind.Quiet, UiIcon.Weather, "雨强、停雨和潮湿程度（雨淋潮湿）", Open))
+        if (ui.Button("天气", UiButtonKind.Quiet, UiIcon.Weather, "降雨量、停雨和潮湿程度（雨淋潮湿）", Open))
             Open = !Open;
         ui.Anchor("toolbar.weather");
         if (Show.X >= 0.01f)
@@ -140,35 +171,92 @@ public sealed class WeatherPanel
     private void DrawContents(Ui ui)
     {
         ui.Muted(Recording ? "进入回放" : HasDay ? "预览：写回后存入 rain.state 和 day.hour" : "预览：写回后存入 rain.state");
-        var target = Target;
-        if (ui.Number(new UiField("雨强") { Tooltip = "目标雨强 0..1（weather.rain）；实际雨强几秒内跟上" }, ref target, 0f, new UiRange(0f, 1f)).Changed)
-            Target = target;
+        var target = Asked;
+        var tooltip = GameTarget == null ? "目标降雨量 0..1（weather.rain）；实际的雨几秒内跟上" : "目标降雨量 0..1（weather.rain）；现在由游戏决定，拖动后改由这里决定，直到交还游戏";
+        if (ui.Number(new UiField("降雨量") { Tooltip = tooltip }, ref target, 0f, new UiRange(0f, 1f)).Changed)
+            Override(target);
         ui.Anchor("weather.rain");
+        DrawGameRain(ui);
         ui.Space();
         ui.Meter("表面水量", Show.Y, $"{Show.Y:0.00}", ui.Theme.DataWater, $"weather.surface = {Show.Y:0.000}");
         ui.Meter("积水", Show.Z, $"{Show.Z:0.00}", ui.Theme.DataPuddle, $"weather.puddle = {Show.Z:0.000}");
         if (Show.X >= 0.01f)
-            ui.Muted($"下雨中（雨强 {Show.X:0.00}）");
+            ui.Muted($"下雨中：{RainName(Show.X, StormStart)}（降雨量 {Show.X:0.00}）");
         else
             ui.Muted($"雨停 {Show.W:0} s");
         if (HasDay)
             DrawDay(ui);
         ui.Space();
-        using (ui.Disabled(Target <= 0f))
+        using (ui.Disabled(Asked <= 0f))
         {
             if (ui.Button("停雨"))
-                Target = 0f;
+                Override(0f);
         }
         if (!Recording)
         {
             ui.SameRow();
-            if (ui.Button("写回", tooltip: HasDay ? "把当前的雨和水写进 rain.state，时间写进 day.hour、day.flow（调参面板里保存）" : "把当前的雨强、表面水量、积水和雨停秒数写进 rain.state（调参面板里保存）"))
+            if (ui.Button("写回", tooltip: HasDay ? "把当前的雨和水写进 rain.state，时间写进 day.hour、day.flow（调参面板里保存）" : "把当前的降雨量、表面水量、积水和雨停秒数写进 rain.state（调参面板里保存）"))
                 _writeBack = true;
             ui.Anchor("weather.write");
         }
         if (Problem.Length > 0)
             ui.Notice(UiTone.Warning, Problem);
+        DrawSplashes(ui);
         DrawProfiles(ui);
+    }
+
+    private void Override(float target)
+    {
+        Target = target;
+        IsOverriding = GameTarget != null;
+    }
+
+    // Who decides the rain, when the game can: the game's wish, and while overridden the way back.
+    private void DrawGameRain(Ui ui)
+    {
+        if (GameTarget is not { } game)
+            return;
+        if (!IsOverriding)
+        {
+            ui.Muted($"由游戏决定（游戏要的雨 {game:0.00}）");
+            return;
+        }
+        if (ui.Notice(UiTone.Warning, $"覆盖中：游戏要的雨是 {game:0.00}", "交还游戏"))
+            IsOverriding = false;
+        ui.Anchor("weather.return");
+    }
+
+    private void DrawSplashes(Ui ui)
+    {
+        if (SplashGround is not { } ground)
+            return;
+        ui.Space();
+        ui.Line();
+        ui.Muted("水珠（在调参面板里保存）");
+        if (DrawSplash(ui, "地面", "ground", ref ground))
+            _askedGround = ground;
+        if (SplashWater is { } water && DrawSplash(ui, "水面", "water", ref water))
+            _askedWater = water;
+    }
+
+    private static bool DrawSplash(Ui ui, string place, string key, ref Vector2 splash)
+    {
+        var count = ui.Number(new UiField($"{place}数量") { Id = $"splash.{key}.count", Tooltip = $"雨在{place}溅起多少水珠，1 = 粒子文件里的样子（rain.splash_{key} 的第一个数）" }, ref splash.X, 1f, new UiRange(0f, RainSettings.MaxSplash));
+        ui.Anchor($"weather.splash_{key}_count");
+        var size = ui.Number(new UiField($"{place}大小") { Id = $"splash.{key}.size", Tooltip = $"水珠有多大，1 = 粒子文件里的样子（rain.splash_{key} 的第二个数）" }, ref splash.Y, 1f, new UiRange(RainSettings.MinSplashSize, RainSettings.MaxSplashSize));
+        ui.Anchor($"weather.splash_{key}_size");
+        return count.Changed || size.Changed;
+    }
+
+    /// <summary>What people call this much rain; 暴雨 only in a scene with a storm.</summary>
+    internal static string RainName(float rain, float stormStart)
+    {
+        if (stormStart < 1f && rain > stormStart)
+            return "暴雨";
+        var share = rain / stormStart;
+        if (share < 0.34f)
+            return "小雨";
+        return share < 0.67f ? "中雨" : "大雨";
     }
 
     private void DrawDay(Ui ui)

@@ -37,7 +37,7 @@ function Get-CheckScope([string]$Root, [string[]]$Paths) {
         $extension = [IO.Path]::GetExtension($path)
         if ($extension -eq '.md' -or $path -match '^(docs|\.claude)/|^tools/[^/]+\.(ps1|py|params)$|^\.git(attributes|ignore)$') { continue }
         $owner = $projects | Where-Object { $path.StartsWith($_.Directory) } | Select-Object -First 1
-        if ($path -match '^testbed/|^games/[^/]+/assets/' -and $extension -in $scopeText) { continue }
+        if ($path -match '^testbed/|^assets/|^games/[^/]+/assets/' -and $extension -in $scopeText) { continue }
         $code = $true
         if (-not $owner -or $path -match '^games/[^/]+/assets/') {
             $unknown.Add($path)

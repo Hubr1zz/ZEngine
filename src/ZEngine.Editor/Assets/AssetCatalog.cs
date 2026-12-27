@@ -19,6 +19,9 @@ internal sealed class AssetCatalog : IAssetSource, IDisposable
 {
     public const string ItemPrefix = "item:";
 
+    /// <summary>Pictures of <see cref="DecorLibrary"/> are not assets.</summary>
+    private static readonly string _thumbs = Path.Combine(DecorLibrary.FolderName, DecorLibrary.ThumbsFolder) + Path.DirectorySeparatorChar;
+
     private readonly EditorContext _editor;
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly Dictionary<string, IReadOnlyList<UiAsset>> _byKind = new(StringComparer.Ordinal);
@@ -128,7 +131,7 @@ internal sealed class AssetCatalog : IAssetSource, IDisposable
         return true;
     }
 
-    private IEnumerable<string> Files() => _editor.Host.AssetFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories));
+    private IEnumerable<string> Files() => _editor.Host.AssetFolders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)).Where(path => !path.Contains(_thumbs, StringComparison.OrdinalIgnoreCase));
 
     private UiAsset AssetOf(string path)
     {

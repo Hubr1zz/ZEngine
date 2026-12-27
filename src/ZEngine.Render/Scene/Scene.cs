@@ -112,6 +112,9 @@ public sealed record Material(string Name, uint PaletteRow, float CoeffA, Vector
     /// <summary>The pen strokes follow the u axis of the texture instead of v (.materials hatch_along = u), for trim sheets.</summary>
     public bool HatchAlongU { get; init; }
 
+    /// <summary>Whose outline.* values draw its contour lines (.materials outline); <see cref="Foliage"/> materials always take those of plants.</summary>
+    public OutlineGroup Outline { get; init; }
+
     /// <summary>D33 highlight strength of a lit material (.materials specular, specular.wgsl); 0 = none.</summary>
     public float Specular { get; init; }
 
@@ -120,6 +123,15 @@ public sealed record Material(string Name, uint PaletteRow, float CoeffA, Vector
 
     /// <summary>Painted band highlight of rough metal on a lit material (.materials brush_light, brush_light.wgsl); 0 = none.</summary>
     public float BrushLight { get; init; }
+
+    /// <summary>Light through thin things: leaves, petals, cloth, paper (.materials and .dressing transmission, transmission.wgsl); 0 = none.</summary>
+    public float Transmission { get; init; }
+
+    /// <summary>Palette row that colors the light that came through; <see cref="GpuMaterial.NoRow"/> = the color of the lit side.</summary>
+    public uint TransmissionRow { get; init; } = GpuMaterial.NoRow;
+
+    /// <summary>Thickest body the light gets through (m).</summary>
+    public float TransmissionDepth { get; init; } = MaterialEntry.DefaultTransmissionDepth;
 
     /// <summary>True for the fallback created by <see cref="Scene.DefaultMaterialIndex"/>.</summary>
     public bool IsEngineDefault { get; init; }

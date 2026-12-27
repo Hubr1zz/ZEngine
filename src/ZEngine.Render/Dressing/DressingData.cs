@@ -8,6 +8,15 @@ namespace ZEngine.Render;
 /// </summary>
 public sealed record DressingMaterial(string Name, string Row, string Row2, float Row2Weight, Vector3 AverageColor, float AlphaCutoff, float Wrap, float Wind)
 {
+    /// <summary>Light through the cards (transmission.wgsl), 0 = none; the parts painted with <see cref="Row2"/> count as thick.</summary>
+    public float Transmission { get; init; }
+
+    /// <summary>Palette row that colors it, or <see cref="MaterialEntry.NoRow"/>.</summary>
+    public string TransmissionRow { get; init; } = MaterialEntry.NoRow;
+
+    /// <summary>Thickest body it gets through (m).</summary>
+    public float TransmissionDepth { get; init; } = MaterialEntry.DefaultTransmissionDepth;
+
     /// <summary>The scene material; throws <see cref="FormatException"/> when <paramref name="palette"/> has no such row.</summary>
     /// <param name="atlas">Scene texture index of the foliage atlas.</param>
     public Material Resolve(Palette palette, int atlas)
@@ -22,6 +31,9 @@ public sealed record DressingMaterial(string Name, string Row, string Row2, floa
             AlphaCutoff = AlphaCutoff,
             Wrap = Wrap,
             Wind = Wind,
+            Transmission = Transmission,
+            TransmissionRow = TransmissionRow != MaterialEntry.NoRow ? FindRow(palette, TransmissionRow, "transmission_row") : GpuMaterial.NoRow,
+            TransmissionDepth = TransmissionDepth,
             DoubleSided = true,
         };
     }

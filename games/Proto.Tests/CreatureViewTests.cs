@@ -89,4 +89,34 @@ public sealed class CreatureViewTests
         view.Apply(renderer, again, 1f);
         Assert.InRange(Vector3.Distance(view.Scene.Instances.First(instance => instance.World.GetDeterminant() != 0f && view.Scene.Meshes[instance.MeshIndex].Name == "creature.bone").World.Translation, again.Field.PositionOf(0)), 0f, 1f);
     }
+
+    [Fact]
+    [Trait("Category", "Gpu")]
+    public void TheCreaturesPushGrassAndWaterWithoutTheGame()
+    {
+        var host = new SceneHost(TestGame.Game, CreatureScenes.Root);
+        var view = CreatureView.Load(CreatureScenes.Root, TestGame.Game, host, "creatures", 1);
+        using var gpu = GpuDevice.Create(null);
+        using var target = new OffscreenTarget(gpu, 64, 36);
+        using var renderer = new Renderer(gpu, view.Scene, target.Format, TextWriter.Null);
+        using var world = view.CreateWorld(1, FixedTimestep.DefaultTickRate);
+        var field = world.Field;
+        Step(world);
+        view.AfterTick(world);
+        view.Apply(renderer, world, 1f);
+        renderer.Render(target, view.Scene.DefaultCamera(), new RenderSettings { ProbeEnabled = false }, null);
+        var movers = renderer.GpuDriven.Movers;
+        Assert.Equal(Math.Min(field.Creatures.Length, PresentationMovers.Max), movers.Count);
+        // The player's creature leads (the grass window follows it), the others come nearest first.
+        var steered = field.Creatures[((IGame)TestGame.Game).PlayerCreature(world)!.Value];
+        var player = steered.Center;
+        // Its sphere holds the whole body: every chunk with its radius.
+        for (var i = 0; i < steered.Body.Count; i++)
+            Assert.True(Vector3.Distance(steered.Body.Chunks[i].Position, new Vector3(movers[0].X, movers[0].Y, movers[0].Z)) + steered.Plan.Chunks[i].Radius <= movers[0].W + 1e-4f, $"chunk {i} is outside the mover");
+        Assert.True(movers[0].W < 1f, $"radius {movers[0].W}");
+        // The spheres' middles are not exactly the creatures': half a body of slack.
+        for (var i = 2; i < movers.Count; i++)
+            Assert.True(Vector3.Distance(player, new Vector3(movers[i].X, movers[i].Y, movers[i].Z)) >= Vector3.Distance(player, new Vector3(movers[i - 1].X, movers[i - 1].Y, movers[i - 1].Z)) - 0.5f);
+        Assert.Equal(0, gpu.ErrorCount);
+    }
 }

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using Roslyn.Utilities;
 using ZEngine.Core;
 using ZEngine.Core.Scenes;
 using ZEngine.Simulation;
@@ -20,6 +21,9 @@ namespace ZEngine.Games.Empty;
 public sealed partial class EmptyBrain : ICreatureDriver, IOffscreenDriver, IWanderers, IWorldModule
 {
     [Id("empty.brain")] public const string ModuleId = "empty.brain";
+
+    /// <summary>Event: a wanderer has rested and sets off for its next place. What it sounds like is in <c>audio/mix.params</c>.</summary>
+    [Id("empty.creature.call")] public const string Call = "empty.creature.call";
 
     private const string Prefix = "empty.";
 
@@ -118,6 +122,21 @@ public sealed partial class EmptyBrain : ICreatureDriver, IOffscreenDriver, IWan
     }
 
     public Vector3 Act(Handle creature, ISurfaceQuery query) => _wishes[creature.Index];
+
+    /// <summary>
+    /// Tells what happened in the tick that just ran: a wanderer calls in the tick of its first step towards a new goal. That
+    /// is the one tick in which it has walked exactly one tick, so no state is kept for it (one that does not think, frozen or
+    /// without its body, keeps that count and stays quiet).
+    /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    public void Present(IPresentation show)
+    {
+        foreach (ref readonly var walker in _walkers.AsSpan())
+        {
+            if (walker.Ticks == -1 && _field.IsEntity(walker.Creature) && !_field.IsFrozen(walker.Creature))
+                show.Event(Call, _field.Creatures[walker.Creature].Center, 1f, walker.Creature.Index);
+        }
+    }
 
     /// <summary>What it kept for the creature must not pass on to the next one in the slot.</summary>
     public void Removed(CreatureField field, World world, Handle creature)

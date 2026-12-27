@@ -10,18 +10,22 @@ namespace ZEngine.Render;
 /// frame whose froxel time includes the froxel.converge_frames inject dispatches of a history reset (not a steady-state
 /// cost; benches leave it out). <see cref="SsaoMs"/> is the D22 small-radius AO compute pass (0 while ao.strength = 0 and
 /// contact shadows are off), <see cref="ContactMs"/> the contact shadow march before it (0 while shadow.contact.enabled = 0);
-/// <see cref="ParticleMs"/> spans the D23 particle simulation compute pass and the particle draw. <see cref="UiMs"/> is the game's UI
+/// <see cref="ParticleMs"/> spans the D23 particle simulation compute pass and the particle draw, <see cref="ParticleSimMs"/> the former alone. <see cref="UiMs"/> is the game's UI
 /// pass, drawn after present and not part of Main (0 while no menu is open). <see cref="PresentMs"/> is the present pass
 /// (bloom add, vignette, tone map, dither), <see cref="DecalMs"/> the decal pass.
 /// </summary>
-public readonly record struct GpuTimings(double ShadowMs, double MainMs, double LightingMs, double FroxelMs, double FogApplyMs, double TaaMs, double BloomMs, bool FroxelConverged = false, bool TaaActive = false, double SsaoMs = 0, double ParticleMs = 0, double UiMs = 0, double PresentMs = 0, double DecalMs = 0, double ContactMs = 0);
+public readonly record struct GpuTimings(double ShadowMs, double MainMs, double LightingMs, double FroxelMs, double FogApplyMs, double TaaMs, double BloomMs, bool FroxelConverged = false, bool TaaActive = false, double SsaoMs = 0, double ParticleMs = 0, double UiMs = 0, double PresentMs = 0, double DecalMs = 0, double ContactMs = 0, double ParticleSimMs = 0)
+{
+    /// <summary>The particle draw: <see cref="ParticleMs"/> without the simulation.</summary>
+    public double ParticleDrawMs => ParticleMs - ParticleSimMs;
+}
 
 /// <summary>
 /// Timestamp queries written at pass boundaries (WebGPU core <c>timestampWrites</c>, feature TimestampQuery):
 /// 0/1 = start of the first / end of the last shadow pass, 2/3 = start of the geometry pass / end of the present pass,
 /// 4/5 lighting pass, 6/7 froxel compute pass (inject dispatches + integrate), 8/9 fog apply pass, 10/11 start of bloom
 /// down level 0 / end of bloom up level 0, 12/13 start of the taa resolve (or copy) / end of the taa sharpen (or copy),
-/// 14/15 the small-radius AO compute pass, 16/17 start of the particle simulation / end of the particle draw, 18/19 the game's UI pass,
+/// 14/15 the small-radius AO compute pass, 16/17 the particle simulation, 25 the end of the particle draw, 18/19 the game's UI pass,
 /// 20 start of the present pass (it ends at 3), 21/22 the decal pass, 23/24 the contact shadow compute pass.
 /// <see cref="Writes"/> serves render and compute pass descriptors alike (both
 /// take <see cref="WGPUPassTimestampWrites"/>; see <see cref="GpuHelpers.BeginComputePass"/>). Read synchronously after
@@ -46,7 +50,7 @@ public sealed unsafe class GpuTimer : IDisposable
     public const uint SsaoBegin = 14;
     public const uint SsaoEnd = 15;
     public const uint ParticleBegin = 16;
-    public const uint ParticleEnd = 17;
+    public const uint ParticleSimEnd = 17;
     public const uint UiBegin = 18;
     public const uint UiEnd = 19;
     public const uint PresentBegin = 20;
@@ -54,7 +58,8 @@ public sealed unsafe class GpuTimer : IDisposable
     public const uint DecalEnd = 22;
     public const uint ContactBegin = 23;
     public const uint ContactEnd = 24;
-    private const uint Count = 25;
+    public const uint ParticleEnd = 25;
+    private const uint Count = 26;
     private const ulong Bytes = Count * sizeof(ulong);
     // Resolve destinations must be 256-byte aligned, so each query resolves into its own 256-byte slot.
     private const ulong ResolveStride = 256;
@@ -80,6 +85,8 @@ public sealed unsafe class GpuTimer : IDisposable
     }
 
     /// <summary>
+    /// The two indices of a compute pass must be neighbours: wgpu-native resets every query from one to the other when the
+    /// pass begins, also those other passes have written, and resolving such a query hangs the GPU (<see cref="Resolve"/>).
     /// Timestamp writes for a pass descriptor (<see cref="WGPU.WGPU_QUERY_SET_INDEX_UNDEFINED"/> = no write); null when
     /// neither index is set (WebGPU rejects writes without any index). The pointer stays valid until the next call.
     /// </summary>
@@ -127,7 +134,7 @@ public sealed unsafe class GpuTimer : IDisposable
         try
         {
             var values = (ulong*)WGPU.BufferGetConstMappedRange(_readBuffer, 0, (nuint)Bytes);
-            return new GpuTimings(ToMs(values[ShadowBegin], values[ShadowEnd]), ToMs(values[MainBegin], values[MainEnd]), ToMs(values[LightingBegin], values[LightingEnd]), ToMs(values[FroxelBegin], values[FroxelEnd]), ToMs(values[FogApplyBegin], values[FogApplyEnd]), ToMs(values[TaaBegin], values[TaaEnd]), ToMs(values[BloomBegin], values[BloomEnd]), froxelConverged, taaActive, ToMs(values[SsaoBegin], values[SsaoEnd]), ToMs(values[ParticleBegin], values[ParticleEnd]), ToMs(values[UiBegin], values[UiEnd]), ToMs(values[PresentBegin], values[MainEnd]), ToMs(values[DecalBegin], values[DecalEnd]), ToMs(values[ContactBegin], values[ContactEnd]));
+            return new GpuTimings(ToMs(values[ShadowBegin], values[ShadowEnd]), ToMs(values[MainBegin], values[MainEnd]), ToMs(values[LightingBegin], values[LightingEnd]), ToMs(values[FroxelBegin], values[FroxelEnd]), ToMs(values[FogApplyBegin], values[FogApplyEnd]), ToMs(values[TaaBegin], values[TaaEnd]), ToMs(values[BloomBegin], values[BloomEnd]), froxelConverged, taaActive, ToMs(values[SsaoBegin], values[SsaoEnd]), ToMs(values[ParticleBegin], values[ParticleEnd]), ToMs(values[UiBegin], values[UiEnd]), ToMs(values[PresentBegin], values[MainEnd]), ToMs(values[DecalBegin], values[DecalEnd]), ToMs(values[ContactBegin], values[ContactEnd]), ToMs(values[ParticleBegin], values[ParticleSimEnd]));
         }
         finally
         {

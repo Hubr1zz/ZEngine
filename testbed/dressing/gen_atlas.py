@@ -14,15 +14,17 @@ Paints two stylized texture atlases with numpy only (no PIL / scipy):
 Every tile is rendered at 4x supersampling and box-filtered down; each tile seeds its own
 numpy Generator from a fixed integer, so the output is byte-identical on every run.
 
-Run:
-  python -I testbed/dressing/gen_atlas.py
+Run (any Python 3 with numpy; the entry finds one):
+  pwsh tools/regen-assets.ps1 atlas
 """
-import os
-import struct
+import sys
 import time
-import zlib
+from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dressing'))   # gen_common.py; -I and Blender's -P leave this folder out
+import gen_common as common  # noqa: E402
 
 # ----------------------------------------------------------------------------- tile table
 # name, atlas, rect (x, y, w, h), pivot kind, world size (m), painter, seed, painter kwargs
@@ -74,9 +76,7 @@ DARK, MID, LIGHT = 0.30, 0.55, 0.85     # foliage luminance plateaus
 LIGHT_DIR = np.array([-0.45, -0.89])    # towards the light (upper left, image coords y down)
 TAU = 2.0 * np.pi
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-TESTBED = os.path.dirname(HERE)
-OUT_DIR = os.path.join(TESTBED, "assets", "dressing")
+OUT_DIR = common.out_path("testbed/assets/dressing")
 
 
 # ----------------------------------------------------------------------------- geometry helpers
@@ -1235,18 +1235,7 @@ def paint_puddle(dc, rng):
 
 # ----------------------------------------------------------------------------- output
 def write_png(path, rgba):
-    h, w, _ = rgba.shape
-    raw = np.zeros((h, 1 + w * 4), np.uint8)
-    raw[:, 1:] = rgba.reshape(h, w * 4)
-
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw.tobytes(), 6)) + chunk(b"IEND", b"")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(png)
+    common.write_bytes(path, common.png_of(rgba, 6))
 
 
 def to_u8(x):
@@ -1343,11 +1332,11 @@ def main():
         atlases[atlas][y:y + h, x:x + w] = render_tile(row)
         used[atlas] = [max(used[atlas][0], x + w + 8), max(used[atlas][1], y + h + 8)]
     u8 = {k: to_u8(v) for k, v in atlases.items()}
-    write_png(os.path.join(OUT_DIR, "foliage_atlas.png"), u8["foliage"])
-    write_png(os.path.join(OUT_DIR, "decal_atlas.png"), u8["decal"])
-    write_tiles(os.path.join(OUT_DIR, "atlas.tiles"))
+    write_png(OUT_DIR / "foliage_atlas.png", u8["foliage"])
+    write_png(OUT_DIR / "decal_atlas.png", u8["decal"])
+    write_tiles(OUT_DIR / "atlas.tiles")
     pv = preview(u8["foliage"].astype(np.float32) / 255, u8["decal"].astype(np.float32) / 255, used["foliage"], used["decal"])
-    write_png(os.path.join(HERE, "atlas_preview.png"), pv)
+    write_png(common.out_path("testbed/dressing/atlas_preview.png"), pv)
     print("gen_atlas: %d tiles in %.1f s" % (len(TILES), time.perf_counter() - t0))
 
 

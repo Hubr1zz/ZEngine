@@ -33,7 +33,8 @@ public static class EmptyActions
     [Id("empty.move_x")] public const string MoveX = "empty.move_x";
     [Id("empty.move_z")] public const string MoveZ = "empty.move_z";
 
-    public static InputLayout Layout { get; } = new([new(MoveX, InputKind.Axis), new(MoveZ, InputKind.Axis)]);
+    /// <summary>The movement, and the developer's override of the rain for scenes with weather (the 天气 panel; a published game never sets it).</summary>
+    public static InputLayout Layout { get; } = new([new(MoveX, InputKind.Axis), new(MoveZ, InputKind.Axis), new(WeatherActions.Rain, InputKind.Axis)]);
 }
 
 /// <summary>What the player's devices drive, bound in <c>games/Empty/assets/input.params</c>: one stick, relative to the camera.</summary>

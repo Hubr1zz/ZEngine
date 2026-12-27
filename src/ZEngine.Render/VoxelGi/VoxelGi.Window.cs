@@ -141,19 +141,19 @@ public sealed unsafe partial class VoxelGi
         uniforms.VoxelOrigin = _window!.VoxelOrigin(first);
         uniforms.ProbeOrigin = new Vector3(first.X, first.Y, first.Z) * _window.TileSize;
         var (x, y, z) = _window.Texel(first);
-        uniforms.ProbeShift = new UInt3(x, y, z);
-        uniforms.TopShift = new UInt3(x / GiWindow.TileCells, y / GiWindow.TileCells, z / GiWindow.TileCells);
+        uniforms.ProbeShift = new UInt3((uint)x, (uint)y, (uint)z);
+        uniforms.TopShift = new UInt3((uint)(x / GiWindow.TileCells), (uint)(y / GiWindow.TileCells), (uint)(z / GiWindow.TileCells));
         uniforms.ProbeFirst = Probe(first);
         var picture = placement.PictureFirst;
-        uniforms.PictureLow = new UInt3(picture.X * ProbeWindow.TileCells, picture.Y * ProbeWindow.TileCells, picture.Z * ProbeWindow.TileCells);
-        uniforms.PictureHigh = new UInt3((picture.X + BoxWindow.Side) * ProbeWindow.TileCells - 1, (picture.Y + BoxWindow.Levels) * ProbeWindow.TileCells - 1, (picture.Z + BoxWindow.Side) * ProbeWindow.TileCells - 1);
+        uniforms.PictureLow = new Int3(picture.X * ProbeWindow.TileCells, picture.Y * ProbeWindow.TileCells, picture.Z * ProbeWindow.TileCells);
+        uniforms.PictureHigh = new Int3((picture.X + BoxWindow.Side) * ProbeWindow.TileCells - 1, (picture.Y + BoxWindow.Levels) * ProbeWindow.TileCells - 1, (picture.Z + BoxWindow.Side) * ProbeWindow.TileCells - 1);
         (uniforms.KeptLow, uniforms.KeptHigh) = (_window.VoxelOrigin(placement.Kept.Low), _window.VoxelOrigin(placement.Kept.High));
         (uniforms.BeforeLow, uniforms.BeforeHigh) = Shown(placement.Before, first);
         (uniforms.NowLow, uniforms.NowHigh) = Shown(placement.Now, first);
         Take(uniforms);
     }
 
-    private static UInt3 Probe((int X, int Y, int Z) tile) => new(tile.X * GiWindow.TileCells, tile.Y * GiWindow.TileCells, tile.Z * GiWindow.TileCells);
+    private static Int3 Probe((int X, int Y, int Z) tile) => new(tile.X * GiWindow.TileCells, tile.Y * GiWindow.TileCells, tile.Z * GiWindow.TileCells);
 
     /// <summary>First and last probe of a box, from the corner of the window.</summary>
     private static (Vector3 Low, Vector3 High) Shown(TileBox box, (int X, int Y, int Z) first)

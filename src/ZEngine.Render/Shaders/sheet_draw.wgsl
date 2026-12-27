@@ -1,10 +1,11 @@
 // Grass sheet step 5 (GrassSheetDrawPass): the floor under the blades, the blades, the ground around the sheet (relief
 // mesh near the camera, a plain beyond). No light color: the tone moves along the sheet's two color ramps (sunlit,
 // shadow), baked from its own steps or from palette rows (GrassSheetRamp). Objects of the scene shade the grass
-// through the main light's cascades; the sheet itself casts nothing. Every draw fogs itself with the engine's fog
-// (shade_fog.wgsl). Atmosphere profiles: a weaker sun moves everything toward the shadow ramp like a cloud, and the whole
+// through the main light's cascades; the sheet itself casts nothing. The other lights come from sheet_light.wgsl.
+// Every draw fogs itself with the engine's fog (shade_fog.wgsl). Atmosphere profiles: a weaker sun moves everything toward the shadow ramp like a cloud, and the whole
 // is as bright as the stronger of what is left of the sun there and of the sky (daylight). Meshes have no vertex buffers: grid corners are decoded from vertex_index. common.wgsl,
-// scene_common.wgsl, shade_fog.wgsl, sheet_common.wgsl, sheet_blade.wgsl, the bindings and sheet_root.wgsl are prepended.
+// scene_common.wgsl, shade_light.wgsl, shade_palette.wgsl, transmission.wgsl, cluster.wgsl, shade_fog.wgsl, sheet_common.wgsl,
+// sheet_blade.wgsl, sheet_root.wgsl and sheet_light.wgsl are prepended.
 
 @group(1) @binding(0) var<uniform> sheet: GrassSheet;
 @group(1) @binding(1) var field_tex: texture_2d<f32>;
@@ -16,6 +17,9 @@
 @group(1) @binding(7) var<storage, read> blades: array<Blade>;
 @group(1) @binding(8) var froxel_volume: texture_3d<f32>;
 @group(1) @binding(9) var froxel_sampler: sampler;
+@group(1) @binding(10) var<uniform> cluster: Cluster;
+@group(1) @binding(11) var<storage, read> cluster_cells: array<vec2u>;
+@group(1) @binding(12) var<storage, read> cluster_items: array<u32>;
 
 const NEAR_SEGMENTS = 7.0;
 const FAR_SEGMENTS = 3.0;
@@ -80,8 +84,9 @@ fn sheet_glow(thickness: f32, interior: f32, view_ray: vec3f, patch_level: f32) 
     return sheet_saturate(glow * mix(1.0, 0.45 + 0.8 * patch_level, sheet_saturate(sheet.p.patch_strength * 2.0)));
 }
 
-// tip: 0 root, 1 tip; strand: 1 blade, 0 floor; obstacle: object_shadow.
-fn canopy_color(root: RootShade, p: vec3f, tip: f32, tangent: vec3f, strand: f32, obstacle: f32) -> vec3f {
+// tip: 0 root, 1 tip; strand: 1 blade, 0 floor; obstacle: object_shadow; lamp: sheet_light, all 0 without other lights, which
+// leaves every term below as it is.
+fn canopy_color(root: RootShade, p: vec3f, tip: f32, tangent: vec3f, strand: f32, obstacle: f32, lamp: SheetLight) -> vec3f {
     let to_light = sheet.to_light;
     // The deeper below the sheet, the more the grass around blocks.
     let depth = max(root.canopy_y - p.y, 0.0);
@@ -93,11 +98,12 @@ fn canopy_color(root: RootShade, p: vec3f, tip: f32, tangent: vec3f, strand: f32
     let path = root.path + depth / max(to_light.y, 0.15) * 0.35;
     let glow = sun * sheet_glow(path, root.interior, view_ray, root.patch_level) * (1.0 - root.back);
 
-    var tone = root.tone + tip * sheet.p.tip_tone - (1.0 - sun) * sheet.p.shadow_tone + glow * sheet.p.transmission * 0.6 - root.back * 0.2;
+    let lamplit = screen_light(lamp.front, lamp.through);
+    var tone = root.tone + tip * sheet.p.tip_tone - (1.0 - screen_light(sun, lamplit)) * sheet.p.shadow_tone + glow * sheet.p.transmission * 0.6 - root.back * (1.0 - lamplit) * 0.2 + lamp.through * 0.6;
     tone = mix(0.05, tone, occlusion);
-    let shade = 1.0 - sun * (1.0 - root.back) * mix(1.0 - sheet.p.shadow_depth, 1.0, occlusion);
+    let shade = 1.0 - screen_light(sun * (1.0 - root.back), lamplit) * mix(1.0 - sheet.p.shadow_depth, 1.0, occlusion);
     var color = sheet_color(tone, shade) * mix(sheet.p.root_darken, 1.0, occlusion);
-    let highlight = max(lit * lit * LIT_HIGHLIGHT, smoothstep(0.45, 0.85, glow) * sheet.p.transmission) * occlusion;
+    let highlight = max(max(lit * lit * LIT_HIGHLIGHT, smoothstep(0.45, 0.85, glow) * sheet.p.transmission), smoothstep(0.45, 0.85, lamp.through)) * occlusion;
     color = mix(color, sheet.sunlit.rgb, highlight);
 
     // Light through the blades when looking into the sun.
@@ -109,7 +115,7 @@ fn canopy_color(root: RootShade, p: vec3f, tip: f32, tangent: vec3f, strand: f32
     let along = dot(tangent, normalize(to_light + view_direction));
     color += sheet.sunlit.rgb * pow(sqrt(sheet_saturate(1.0 - along * along)), sheet.p.gloss_power) * sheet.p.gloss * sun * occlusion * tip * strand;
 
-    color *= day_level(open_to_sun);
+    color = color * max(day_level(open_to_sun), lamplit) + lamp.dye * occlusion;
 
     // Wet blades mirror the sky the same way, sun or not.
     if (sheet.sunlit.w > 0.0) {
@@ -124,7 +130,7 @@ fn debug_grey(value: f32) -> vec4f {
 }
 
 // sheet.debug (GrassSheetDebug): the shared part of what a surface shows instead of its color.
-fn debug_color(root: RootShade, xz: vec2f, obstacle: f32, kind: vec3f) -> vec4f {
+fn debug_color(root: RootShade, xz: vec2f, obstacle: f32, lamp: SheetLight, kind: vec3f) -> vec4f {
     switch (sheet.debug_view) {
         case 1u: {
             return debug_grey((root.canopy_y - sheet.ground_y) / max(sheet.p.canopy_height + sheet.p.terrain_height, 1e-3));
@@ -144,6 +150,9 @@ fn debug_color(root: RootShade, xz: vec2f, obstacle: f32, kind: vec3f) -> vec4f 
         }
         case 6u: {
             return debug_grey(root.path / max(sheet.p.canopy_height, 1e-3) * 0.25);
+        }
+        case 8u: {
+            return vec4f(lamp.front, lamp.through, 0.0, 1.0);
         }
         default: {
             return vec4f(kind, 1.0);
@@ -278,10 +287,14 @@ fn fs_blade(in: BladeVarying) -> @location(0) vec4f {
     let at_root = RootShade(in.shade0.x, in.shade0.y, in.shade0.z, in.shade0.w, in.shade1.x, in.shade1.y, in.shade1.z, in.shade1.w, in.shade2.x);
     let root = reach_sun(at_root, max(p.y - at_root.canopy_y, 0.0) + lift);
     let obstacle = object_shadow(p + vec3f(0.0, lift, 0.0));
-    if (sheet.debug_view != 0u) {
-        return debug_color(root, p.xz, obstacle, mix(mix(vec3f(0.9, 0.3, 0.2), vec3f(0.2, 0.4, 0.9), in.kind.y), vec3f(1.0, 0.9, 0.1), in.kind.x));
+    var lamp = SheetLight(0.0, 0.0, vec3f(0.0));
+    if (SHEET_LIGHTS) {
+        lamp = sheet_light(p, in.position.xy, sample_land(p.xz).yz, normalize(in.tangent), max(root.canopy_y - p.y, 0.0), true);
     }
-    var color = canopy_color(root, p, in.world.w, normalize(in.tangent), 1.0, obstacle);
+    if (sheet.debug_view != 0u) {
+        return debug_color(root, p.xz, obstacle, lamp, mix(mix(vec3f(0.9, 0.3, 0.2), vec3f(0.2, 0.4, 0.9), in.kind.y), vec3f(1.0, 0.9, 0.1), in.kind.x));
+    }
+    var color = canopy_color(root, p, in.world.w, normalize(in.tangent), 1.0, obstacle, lamp);
     if (in.kind.x > 0.5) {
         // Gold blades light up only in the sun, and not where they are buried in the grass.
         let buried = exp(-max(root.canopy_y - p.y, 0.0) * sheet.p.occlusion);
@@ -331,10 +344,14 @@ fn fs_floor(in: GroundVarying) -> @location(0) vec4f {
     }
     let root = reach_sun(root_shading(p.xz, 0.5), 0.0);
     let obstacle = object_shadow(p);
-    if (sheet.debug_view != 0u) {
-        return debug_color(root, p.xz, obstacle, vec3f(0.12));
+    var lamp = SheetLight(0.0, 0.0, vec3f(0.0));
+    if (SHEET_LIGHTS) {
+        lamp = sheet_light(p, in.position.xy, sample_land(p.xz).yz, vec3f(0.0, 1.0, 0.0), max(root.canopy_y - p.y, 0.0), true);
     }
-    let color = canopy_color(root, p, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, obstacle);
+    if (sheet.debug_view != 0u) {
+        return debug_color(root, p.xz, obstacle, lamp, vec3f(0.12));
+    }
+    let color = canopy_color(root, p, 0.0, vec3f(0.0, 1.0, 0.0), 0.0, obstacle, lamp);
     return fogged(color, in.position, p);
 }
 
@@ -374,11 +391,17 @@ fn fs_ground(in: GroundVarying) -> @location(0) vec4f {
     let open_to_sun = object_shadow(p) * (1.0 - cloud_shadow(p.xz).x * sheet.p.cloud_strength) * (1.0 - in.land.z * sheet.p.relief_shadow);
     let sun = open_to_sun * sun_share();
     let glow = sun * (1.0 - back) * sheet_glow(0.0, 1.0, p - sheet.camera, patch_level);
-    let tone = base_tone(p.xz, patch_level) + GROUND_TONE - (1.0 - sun) * sheet.p.shadow_tone + glow * sheet.p.transmission * 0.6 - back * 0.2;
+    var lamp = SheetLight(0.0, 0.0, vec3f(0.0));
+    if (SHEET_LIGHTS) {
+        lamp = sheet_light(p, in.position.xy, in.land.xy, vec3f(0.0, 1.0, 0.0), 0.0, false);
+    }
+    let lamplit = screen_light(lamp.front, lamp.through);
+    let tone = base_tone(p.xz, patch_level) + GROUND_TONE - (1.0 - screen_light(sun, lamplit)) * sheet.p.shadow_tone + glow * sheet.p.transmission * 0.6 - back * (1.0 - lamplit) * 0.2 + lamp.through * 0.6;
     if (sheet.debug_view != 0u) {
         let root = RootShade(tone, sun, back, 0.0, 1.0, patch_level, 0.0, p.y, 0.0);
-        return debug_color(root, p.xz, 1.0, vec3f(0.3, 0.25, 0.2));
+        return debug_color(root, p.xz, 1.0, lamp, vec3f(0.3, 0.25, 0.2));
     }
-    let color = mix(sheet_color(tone, 1.0 - sun * (1.0 - back)), sheet.sunlit.rgb, smoothstep(0.45, 0.85, glow) * sheet.p.transmission);
-    return fogged(color * day_level(open_to_sun), in.position, p);
+    let highlight = max(smoothstep(0.45, 0.85, glow) * sheet.p.transmission, smoothstep(0.45, 0.85, lamp.through));
+    let color = mix(sheet_color(tone, 1.0 - screen_light(sun * (1.0 - back), lamplit)), sheet.sunlit.rgb, highlight);
+    return fogged(color * max(day_level(open_to_sun), lamplit) + lamp.dye, in.position, p);
 }

@@ -12,8 +12,11 @@ internal static class TestContent
     /// <summary>The parameter file of a run that names none, relative to the repository.</summary>
     public const string DefaultParams = Folder + "/testbed.params";
 
-    /// <summary>What the testbed adds to the content folders of a run.</summary>
-    public static readonly string[] Folders = [Folder];
+    /// <summary>The content every game may share, relative to the repository: the decor library is <c>assets/decor</c>.</summary>
+    public const string SharedFolder = "assets";
+
+    /// <summary>What the testbed adds to the content folders of a run: its own content, then the shared one, so that the 素材库 panel has the library for every game.</summary>
+    public static readonly string[] Folders = [Folder, SharedFolder];
 
     /// <summary>The editor theme (<c>引擎内表现设计.md</c> 第 23 条) to hot reload; null without a repository (the built-in copy is used).</summary>
     public static string? ThemePath(string? root)

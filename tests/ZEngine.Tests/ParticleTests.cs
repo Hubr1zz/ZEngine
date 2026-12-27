@@ -86,6 +86,58 @@ public sealed class ParticleTests
         Assert.Contains("const UPDATE_SWIRL_SPEED: f32 = 2.0;", ParticleCodegen.SimulationModules(type));
     }
 
+    [Fact]
+    public void HitListNamesTypesAndCounts()
+    {
+        var text = Minimal.Replace("\r\n", "\n") + "hit = spark\nhit.spark.count = 3\n";
+        var spark = ParticleType.Parse("spark", Minimal.Replace("\r\n", "\n"), "spark.particle", _ => null);
+        var type = ParticleType.Parse("minimal", text, "minimal.particle", _ => null, _ => spark);
+        Assert.Equal(new ParticleHit(spark, 3), Assert.Single(type.Hits));
+        Assert.Contains("const HIT_RECORDS: u32 = 8u;", ParticleCodegen.SimulationSource(type, 8));
+        var onWater = ParticleType.Parse("minimal", text + "hit.spark.on = water\n", "minimal.particle", _ => null, _ => spark);
+        Assert.Equal(new ParticleHit(spark, 3, HitSurface.Water), Assert.Single(onWater.Hits));
+
+        void Rejects(string original, string replacement, Func<string, ParticleType?>? hitType, string expected)
+        {
+            var error = Assert.Throws<FormatException>(() => ParticleType.Parse("minimal", text.Replace(original, replacement), "minimal.particle", _ => null, hitType));
+            Assert.Contains(expected, error.Message);
+        }
+        Rejects("count = 3", "count = 0", _ => spark, "hit.spark.count");
+        Rejects("hit.spark.count = 3\n", "", _ => spark, "hit.spark.count");
+        Rejects("hit.spark.count = 3\n", "hit.spark.count = 3\nhit.spark.on = air\n", _ => spark, "hit.spark.on");
+        Rejects("hit = spark\n", "hit = spark spark\n", _ => spark, "listed twice");
+        Rejects("collide = depth\ncollide.depth.thickness = 0.5\ncollide.depth.response = bounce 0.3\n", "", _ => spark, "no collide module");
+        Rejects("spark", "spark", _ => null, "spark.particle");
+        // A listed type is read without a function for its own list.
+        Rejects("spark", "spark", null, "cannot have a list itself");
+    }
+
+    [Fact]
+    public void DripsSplashAndRippleRainOnlySplashes()
+    {
+        // The ripple of a drip depends on what it falls on.
+        var ripples = ParticleType.Load(Path.Combine(TypesDirectory, "drip" + ParticleType.Extension)).Hits.Skip(1).Select(h => h.On);
+        Assert.Equal([HitSurface.Ground, HitSurface.Water], ripples);
+        static string Hits(string name) => string.Join(' ', ParticleType.Load(Path.Combine(TypesDirectory, name + ParticleType.Extension)).Hits.Select(h => h.Type.Name));
+        Assert.Equal("splash ripple ripple_water", Hits("drip"));
+        Assert.Equal("splash", Hits("rain"));
+        Assert.Equal("splash_storm", Hits("rain_storm"));
+        Assert.Equal("", Hits("dust"));
+    }
+
+    [Theory]
+    [InlineData("update = gravity\nupdate.gravity.accel = 0 -9.81 0\n", "lies still")]
+    [InlineData("spawn = lifetime size cone\nspawn.cone.min = 1\nspawn.cone.max = 1\nspawn.cone.inner = 0\nspawn.cone.outer = 9\n", "lies still")]
+    [InlineData("render.ring.width = 0\n", "render.ring.width")]
+    public void RingLiesStillOnItsSurface(string change, string expected)
+    {
+        const string ring = "spawn = lifetime size\nspawn.lifetime.min = 1\nspawn.lifetime.max = 2\nspawn.size.min = 0.1\nspawn.size.max = 0.2\nrender = ring light\nrender.ring.width = 0.1\nrender.ring.min_px = 1\nrender.ring.soft_depth = 0.1\nrender.ring.reactive = 0\nrender.light.row = atmosphere\nrender.light.brightness = 1\nrender.light.phase_g = 0\nrender.light.ambient = 1\n";
+        Assert.Contains("(*p).flags = PARTICLE_STUCK;", ParticleCodegen.SimulationModules(ParseMinimal(ring)));
+        var replaced = change.Split('=')[0];
+        var changed = string.Concat(ring.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => !line.StartsWith(replaced, StringComparison.Ordinal)).Select(line => line + "\n")) + change;
+        Assert.Contains(expected, Assert.Throws<FormatException>(() => ParseMinimal(changed)).Message);
+    }
+
     /// <summary>
     /// The generated module WGSL and draw constants of the shipped types match the checked-in snapshots byte for byte
     /// (D23 acceptance: same type text, same shader). Rewrite with ZENGINE_UPDATE_SNAPSHOTS=1 after an intended change.
@@ -186,9 +238,9 @@ public sealed class ParticleTests
             foreach (var folder in new[] { "one", "two" })
             {
                 Directory.CreateDirectory(Path.Combine(root, folder));
-                File.Copy(Path.Combine(TypesDirectory, "drip" + ParticleType.Extension), Path.Combine(root, folder, "drip" + ParticleType.Extension));
+                File.Copy(Path.Combine(TypesDirectory, "splash" + ParticleType.Extension), Path.Combine(root, folder, "splash" + ParticleType.Extension));
             }
-            var source = new Scene("test") { Source = TestScenes.Compose("entity.a.emitter.type = one/drip.particle\nentity.b.emitter.type = two/drip.particle\n"), AssetRoot = root };
+            var source = new Scene("test") { Source = TestScenes.Compose("entity.a.emitter.type = one/splash.particle\nentity.b.emitter.type = two/splash.particle\n"), AssetRoot = root };
             var error = Assert.Throws<FormatException>(() => ParticleScene.Read(source, Params("particle.enabled = 1\n"), 1, null));
             Assert.Contains("entity.b", error.Message);
         }
@@ -363,7 +415,7 @@ public sealed class ParticleGpuTests
         return [.. readback.Pixels];
     }
 
-    /// <summary>Same seed: identical pixels (D23 acceptance); another seed moves the particles; particles add light.</summary>
+    /// <summary>Same seed: the same picture (D23 acceptance); another seed moves the particles; particles add light.</summary>
     [Fact]
     public void ParticlesAreDeterministicPerSeedAndVisible()
     {
@@ -373,8 +425,8 @@ public sealed class ParticleGpuTests
         var off = RenderCloud(1, false);
         Assert.Equal(0, first.GpuErrors);
         Assert.Equal(600, first.ParticleSlots);
-        Assert.Equal(first.Pixels, again.Pixels);
-        Assert.NotEqual(first.Pixels, other.Pixels);
+        AssertSame(first.Pixels, again.Pixels);
+        Assert.True(Brightened(first, other) > 20, "another seed gave the same picture");
         var brighter = 0;
         for (var i = 0; i < first.Pixels.Length; i += 4)
         {
@@ -395,6 +447,235 @@ public sealed class ParticleGpuTests
         var earlyCount = Brightened(early, off);
         var lateCount = Brightened(late, off);
         Assert.InRange(lateCount, earlyCount / 2, earlyCount * 2);
+    }
+
+    /// <summary>
+    /// Unlit particles flying into the wall: only what their hit list spawns there is seen, the same in every run, and
+    /// nothing of it when they fly along the wall.
+    /// </summary>
+    [Fact]
+    public void HitsSpawnTheListedTypesAtTheSurface()
+    {
+        var off = RenderHits(null, CloudType);
+        var sprites = RenderHits("0 0 -4", CloudType);
+        Assert.Equal(0, sprites.GpuErrors);
+        // 300 flying ones, two sparks each.
+        Assert.Equal(900, sprites.ParticleSlots);
+        AssertSame(sprites.Pixels, RenderHits("0 0 -4", CloudType).Pixels);
+        Assert.True(Brightened(sprites, off) > 20, $"only {Brightened(sprites, off)} pixels brightened by sparks");
+        var rings = RenderHits("0 0 -4", RingType);
+        Assert.Equal(0, rings.GpuErrors);
+        Assert.True(Brightened(rings, off) > 20, $"only {Brightened(rings, off)} pixels brightened by rings");
+        Assert.Equal(0, Brightened(RenderHits("1 0 0", CloudType), off));
+    }
+
+    /// <summary>
+    /// How many sparks fly and how large they are follows <see cref="ParticlePass.SetHitScale"/>; spare slots and a scale of 1
+    /// change no picture. The scene has no water, so its factors do nothing.
+    /// </summary>
+    [Fact]
+    public void HitsScaleInCountAndSize()
+    {
+        var plain = RenderScaled(1, null, Vector2.One);
+        AssertSame(plain, RenderScaled(2, null, Vector2.One));
+        AssertSame(plain, RenderScaled(2, new Vector2(1f, 0f), new Vector2(1f, 3f)));
+        var none = RenderScaled(2, Vector2.Zero, Vector2.One);
+        var half = Light(RenderScaled(2, new Vector2(0.5f, 1f), Vector2.One), none);
+        var one = Light(plain, none);
+        var both = Light(RenderScaled(2, new Vector2(2f, 1f), Vector2.One), none);
+        var large = Light(RenderScaled(2, Vector2.One, new Vector2(2f, 1f)), none);
+        Assert.True(half > 0 && one > half * 1.3 && both > one * 1.3, $"light of 0.5, 1 and 2 times the sparks: {half}, {one}, {both}");
+        Assert.True(large > one * 1.5, $"light of sparks twice as large: {large}, of the plain ones {one}");
+    }
+
+    private static byte[] RenderScaled(int blocks, Vector2? count, Vector2 size)
+    {
+        var scene = HitScene("0 0 -4", CloudType);
+        var particles = scene.Particles!;
+        scene.Particles = new ParticleScene { Types = particles.Types, Emitters = [particles.Emitters[0] with { HitBlocks = blocks }] };
+        using var gpu = GpuDevice.Create(null);
+        using var target = new OffscreenTarget(gpu, 64, 64);
+        using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
+        using var readback = new Readback(gpu, 64, 64);
+        if (count is { } factor)
+            renderer.Graph.Passes.OfType<ParticlePass>().Single().SetHitScale("flying", factor, size);
+        renderer.Render(target, scene.DefaultCamera(), new RenderSettings { BloomEnabled = false, TaaEnabled = false }, readback);
+        Assert.Equal(0, gpu.ErrorCount);
+        return [.. readback.Pixels];
+    }
+
+    private static long Light(byte[] picture, byte[] without) => picture.Zip(without, (a, b) => (long)a - b).Sum();
+
+    private const string WaveType = "spawn = lifetime size\nspawn.lifetime.min = 0.5\nspawn.lifetime.max = 0.8\nspawn.size.min = 0.6\nspawn.size.max = 1\nrender = wave\nrender.wave.rings = 3\nrender.wave.strength = 0.7\nrender.wave.soft_depth = 0.1\nrender.wave.reactive = 0\n";
+
+    /// <summary>The rings on water shade what is there: lighter on one side, darker on the other. A hit off the water has none.</summary>
+    [Fact]
+    public void WavesShadeOnlyTheWater()
+    {
+        var off = RenderPond(null);
+        var on = RenderPond("water");
+        Assert.Equal(0, on.GpuErrors);
+        AssertSame(on.Pixels, RenderPond("water").Pixels);
+        Assert.True(Brightened(on, off) > 20, $"only {Brightened(on, off)} pixels lighter");
+        Assert.True(Brightened(off, on) > 20, $"only {Brightened(off, on)} pixels darker");
+        Assert.Equal(off.Pixels, RenderPond("ground").Pixels);
+    }
+
+    /// <summary>Drops over the pond of the test scene, unlit, so that only the waves they send out are seen; null = none.</summary>
+    private static HeadlessResult RenderPond(string? on)
+    {
+        var scene = TestScenes.Load("testbed/assets/pond/pond.scene");
+        scene.Camera = new CameraPose(new Vector3(0f, 1.4f, 2.5f), 0f, -0.5f);
+        var wave = ParticleType.Parse("wave", WaveType, "wave.particle", _ => null);
+        var text = $"spawn = lifetime velocity\nspawn.lifetime.min = 1\nspawn.lifetime.max = 1\nspawn.velocity.base = 0 -4 0\nspawn.velocity.jitter = 0 0 0\ncollide = depth\ncollide.depth.thickness = 0.5\ncollide.depth.response = die\nhit = wave\nhit.wave.count = 1\nhit.wave.on = {on ?? "water"}\nrender = sprite light\nrender.sprite.min_px = 1\nrender.sprite.soft_depth = 0.1\nrender.sprite.reactive = 0\nrender.light.row = atmosphere\nrender.light.brightness = 0\nrender.light.phase_g = 0\nrender.light.ambient = 0\n";
+        var type = ParticleType.Parse("falling", text, "falling.particle", _ => null, _ => wave);
+        if (on != null)
+            scene.Particles = new ParticleScene { Types = new Dictionary<string, ParticleType> { ["falling"] = type }, Emitters = [new ParticleEmitter("falling", "falling", EmitterShape.Box, new Vector3(0f, 1f, 0f), new Vector3(0.6f, 0.1f, 0.6f), 20f, 1f)] };
+        return Headless.Render(scene, 256, 144, new RenderSettings { BloomEnabled = false }, frames: 3);
+    }
+
+    /// <summary>The planar reflection, drawn before the particles of the frame, shows those of the last one: here a cloud above the picture.</summary>
+    [Fact]
+    public void TheWaterReflectsParticles()
+    {
+        var off = RenderReflectedCloud(false);
+        var on = RenderReflectedCloud(true);
+        Assert.Equal(0, on.GpuErrors);
+        Assert.True(Brightened(on, off) > 20, $"only {Brightened(on, off)} pixels lighter");
+    }
+
+    private static HeadlessResult RenderReflectedCloud(bool hasCloud)
+    {
+        var scene = TestScenes.Load("testbed/assets/pond/pond.scene");
+        scene.Camera = new CameraPose(new Vector3(0f, 1.4f, 2.5f), 0f, -0.5f);
+        var type = ParticleType.Parse("cloud", CloudType.Replace("row = fog", "row = atmosphere"), "cloud.particle", _ => null);
+        if (hasCloud)
+            scene.Particles = new ParticleScene { Types = new Dictionary<string, ParticleType> { ["cloud"] = type }, Emitters = [new ParticleEmitter("cloud", "cloud", EmitterShape.Box, new Vector3(0f, 2.6f, -1f), new Vector3(1.5f, 0.3f, 1f), 400f, 40f)] };
+        var settings = new RenderSettings { BloomEnabled = false, TaaEnabled = false };
+        settings.GpuDriven.Water.Reflection = true;
+        settings.GpuDriven.Water.Reflectivity = 1f;
+        return Headless.Render(scene, 256, 144, settings, frames: 3);
+    }
+
+    /// <summary>
+    /// A type whose emitters are throttled to 0 is left out once its last particles are gone. Every picture on the way there
+    /// and after it wakes up is the one of a renderer that never leaves it out.
+    /// </summary>
+    [Fact]
+    public void SleepingTypesChangeNoPicture()
+    {
+        var (always, _) = RenderThrottled(true);
+        var (saving, sleeping) = RenderThrottled(false);
+        Assert.Equal(always.Count, saving.Count);
+        for (var frame = 0; frame < always.Count; frame++)
+            AssertSame(always[frame], saving[frame], $"frame {frame}: ");
+        // Asleep from the start, awake, asleep after the last sparks, awake.
+        Assert.Equal(2, sleeping[10]);
+        Assert.Equal(0, sleeping[40]);
+        Assert.Equal(0, sleeping[130]);
+        Assert.Equal(2, sleeping[255]);
+        Assert.Equal(0, sleeping[299]);
+        Assert.False(always[299].AsSpan().SequenceEqual(always[255]), "nothing to see after waking up");
+    }
+
+    /// <summary>
+    /// The emitters at the end of a pool sleep on their own, with what they hit: the first one flies on meanwhile, and no
+    /// picture changes.
+    /// </summary>
+    [Fact]
+    public void TheEndOfAPoolSleepsAlone()
+    {
+        var (always, all) = RenderHalfThrottled(true);
+        var (saving, used) = RenderHalfThrottled(false);
+        for (var frame = 0; frame < always.Count; frame++)
+            AssertSame(always[frame], saving[frame], $"frame {frame}: ");
+        Assert.All(all, slots => Assert.Equal(all[0], slots));
+        Assert.Equal(all[0] / 2, used[10]);
+        Assert.Equal(all[0], used[40]);
+        Assert.Equal(all[0], used[130]);
+        Assert.Equal(all[0] / 2, used[255]);
+        Assert.Equal(all[0], used[299]);
+    }
+
+    private static (List<byte[]> Frames, List<int> UsedSlots) RenderHalfThrottled(bool keepAwake)
+    {
+        var scene = HitScene("0 0 -4", CloudType);
+        var particles = scene.Particles!;
+        scene.Particles = new ParticleScene { Types = particles.Types, Emitters = [particles.Emitters[0], particles.Emitters[0] with { Name = "late" }] };
+        using var gpu = GpuDevice.Create(null);
+        using var target = new OffscreenTarget(gpu, 64, 64);
+        using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
+        using var readback = new Readback(gpu, 64, 64);
+        var pass = renderer.Graph.Passes.OfType<ParticlePass>().Single();
+        pass.KeepAwake = keepAwake;
+        var frames = new List<byte[]>();
+        var used = new List<int>();
+        for (var frame = 0; frame < 300; frame++)
+        {
+            pass.SetThrottle("late", frame is >= 30 and < 60 or >= 270 ? 0.6f : 0f);
+            renderer.Render(target, scene.DefaultCamera(), new RenderSettings { BloomEnabled = false, TaaEnabled = false }, readback);
+            frames.Add([.. readback.Pixels]);
+            used.Add(pass.UsedSlots);
+        }
+        Assert.Equal(0, gpu.ErrorCount);
+        return (frames, used);
+    }
+
+    /// <summary>
+    /// The same picture up to the order the particles were blended in, which may change from run to run: the tolerance of
+    /// the picture check, 0.05 % of the pixels more than 2 levels off (but at least 2 pixels in these small ones).
+    /// </summary>
+    private static void AssertSame(byte[] expected, byte[] actual, string what = "")
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        var off = 0;
+        for (var pixel = 0; pixel < expected.Length; pixel += 4)
+        {
+            if (Enumerable.Range(pixel, 3).Any(i => Math.Abs(expected[i] - actual[i]) > 2))
+                off++;
+        }
+        Assert.True(off <= Math.Max(expected.Length / 4 * 0.0005, 2), $"{what}{off} pixels differ");
+    }
+
+    private static (List<byte[]> Frames, List<int> Sleeping) RenderThrottled(bool keepAwake)
+    {
+        var scene = HitScene("0 0 -4", CloudType);
+        using var gpu = GpuDevice.Create(null);
+        using var target = new OffscreenTarget(gpu, 64, 64);
+        using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
+        using var readback = new Readback(gpu, 64, 64);
+        var pass = renderer.Graph.Passes.OfType<ParticlePass>().Single();
+        pass.KeepAwake = keepAwake;
+        var frames = new List<byte[]>();
+        var sleeping = new List<int>();
+        for (var frame = 0; frame < 300; frame++)
+        {
+            pass.SetThrottle("flying", frame is >= 30 and < 60 or >= 270 ? 0.6f : 0f);
+            renderer.Render(target, scene.DefaultCamera(), new RenderSettings { BloomEnabled = false, TaaEnabled = false }, readback);
+            frames.Add([.. readback.Pixels]);
+            sleeping.Add(pass.Sleeping);
+        }
+        Assert.Equal(0, gpu.ErrorCount);
+        return (frames, sleeping);
+    }
+
+    private const string RingType = "spawn = lifetime size\nspawn.lifetime.min = 0.4\nspawn.lifetime.max = 0.6\nspawn.size.min = 0.5\nspawn.size.max = 0.8\nrender = ring light\nrender.ring.width = 0.2\nrender.ring.min_px = 1\nrender.ring.soft_depth = 0.1\nrender.ring.reactive = 0\nrender.light.row = fog\nrender.light.brightness = 1\nrender.light.phase_g = 0\nrender.light.ambient = 20\n";
+
+    /// <param name="velocity">null = no particles.</param>
+    private static HeadlessResult RenderHits(string? velocity, string sparkType) => Headless.Render(HitScene(velocity, sparkType), 64, 64, new RenderSettings { BloomEnabled = false }, frames: 3);
+
+    private static Scene HitScene(string? velocity, string sparkType)
+    {
+        // The wall is 50 m away: look at it from 5 m.
+        var scene = BuiltinScenes.FogPlane();
+        scene.Camera = new CameraPose(new Vector3(0f, 0f, -45f), 0f, 0f);
+        var spark = ParticleType.Parse("spark", sparkType.Replace("\r\n", "\n"), "spark.particle", _ => null);
+        var text = $"spawn = lifetime velocity\nspawn.lifetime.min = 1\nspawn.lifetime.max = 1\nspawn.velocity.base = {velocity ?? "0 0 0"}\nspawn.velocity.jitter = 0 0 0\ncollide = depth\ncollide.depth.thickness = 0.5\ncollide.depth.response = die\nhit = spark\nhit.spark.count = 2\nrender = sprite light\nrender.sprite.min_px = 1\nrender.sprite.soft_depth = 0.1\nrender.sprite.reactive = 0\nrender.light.row = fog\nrender.light.brightness = 0\nrender.light.phase_g = 0\nrender.light.ambient = 0\n";
+        var type = ParticleType.Parse("flying", text, "flying.particle", _ => null, _ => spark);
+        var emitter = new ParticleEmitter("flying", "flying", EmitterShape.Box, new Vector3(0f, 0f, -49f), new Vector3(1.5f, 1.5f, 0.2f), 300f, 1f);
+        if (velocity != null)
+            scene.Particles = new ParticleScene { Types = new Dictionary<string, ParticleType> { ["flying"] = type }, Emitters = [emitter] };
+        return scene;
     }
 
     private static int Brightened(HeadlessResult result, HeadlessResult off)

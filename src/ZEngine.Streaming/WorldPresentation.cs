@@ -122,7 +122,7 @@ public sealed class WorldPresentation : IStreamedScene
         for (var i = 0; i < _firstMaterial.Length; i++)
         {
             _firstMaterial[i] = Scene.Materials.Count;
-            Scene.Materials.AddRange(Materials(content.Regions[i], palette, allowGaps));
+            Scene.Materials.AddRange(Materials(content.Regions[i], content.AssetRoot, palette, allowGaps));
         }
         _dressing = WorldDressing.Create(content, Scene, palette, log);
         // The sun belongs to the whole world, whichever region file it is written in.
@@ -230,10 +230,10 @@ public sealed class WorldPresentation : IStreamedScene
         _voxels?.Stop();
     }
 
-    private static List<Material> Materials(RegionContent region, Palette palette, bool allowGaps)
+    private static List<Material> Materials(RegionContent region, string assetRoot, Palette palette, bool allowGaps)
     {
         // A scene of its own, so that the .materials file beside the region file is checked against this region only.
-        var own = new Scene(region.Region.Name);
+        var own = new Scene(region.Region.Name) { AssetRoot = assetRoot };
         own.Materials.AddRange(region.Index.Materials);
         MaterialsFile.ApplyIfPresent(own, region.Region.File.Path, palette, allowGaps);
         // Texture indices count into the region, whose textures are streamed; the scene has none of its own.

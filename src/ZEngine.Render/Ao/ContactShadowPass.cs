@@ -84,6 +84,8 @@ public sealed unsafe class ContactShadowPass : IRenderPass
         WGPUPassTimestampWrites* timestamps = null;
         if (context.Timer != null)
             timestamps = context.Timer.Writes(GpuTimer.ContactBegin, GpuTimer.ContactEnd);
+        if (timestamps == null)
+            timestamps = context.SpanWrites();
         var pass = GpuHelpers.BeginComputePass(context.Encoder, "contact_shadow"u8, timestamps);
         WGPU.ComputePassEncoderSetPipeline(pass, _pipeline);
         WGPU.ComputePassEncoderSetBindGroup(pass, 0, _bindings!.Group(graph), 0, null);

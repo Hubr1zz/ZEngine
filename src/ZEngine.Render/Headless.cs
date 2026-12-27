@@ -68,6 +68,12 @@ public sealed class HeadlessResult
     /// <summary>Per frame GPU time of the particle pass (simulation + draw; 0 without scene particles), or null.</summary>
     public double[]? ParticleGpuMs { get; init; }
 
+    /// <summary>The simulation part of <see cref="ParticleGpuMs"/>.</summary>
+    public double[]? ParticleSimGpuMs { get; init; }
+
+    /// <summary>The draw part of <see cref="ParticleGpuMs"/>.</summary>
+    public double[]? ParticleDrawGpuMs { get; init; }
+
     /// <summary>Per frame GPU time of the game's UI pass (0 without one), or null.</summary>
     public double[]? UiGpuMs { get; init; }
 
@@ -118,6 +124,15 @@ public sealed class HeadlessResult
 
     /// <summary>Per timed feature pass, per frame GPU time (0 = not recorded that frame), or null.</summary>
     public double[][]? PassGpuMs { get; init; }
+
+    /// <summary>Names of the timed steps of the planar reflection (water.reflection), or null when it or timing was off.</summary>
+    public IReadOnlyList<string>? ReflectionNames { get; init; }
+
+    /// <summary>Per step of the planar reflection, per frame GPU time (part of <see cref="MainGpuMs"/>); empty without one.</summary>
+    public double[][] ReflectionGpuMs { get; init; } = [];
+
+    /// <summary>What the planar reflection of the last frame drew of each level of detail; empty without one.</summary>
+    public MeshLevelStats[] ReflectionLevels { get; init; } = [];
 
     /// <summary>Names of the GPU-driven draws (<see cref="InstanceLayout.DrawNames"/>).</summary>
     public IReadOnlyList<string> DrawNames { get; init; } = [];
@@ -178,9 +193,13 @@ public static class Headless
         double[][]? spanGpu = spans == null ? null : [.. spans.Names.Select(_ => new double[frames])];
         var passes = renderer.Graph.PassSpans;
         double[][]? passGpu = passes == null ? null : [.. passes.Names.Select(_ => new double[frames])];
+        GpuSpanTimer? mirrored = null;
+        double[][] mirroredGpu = [];
         double[]? ssaoGpu = timing ? new double[frames] : null;
         double[]? contactGpu = timing ? new double[frames] : null;
         double[]? particleGpu = timing ? new double[frames] : null;
+        double[]? particleSimGpu = timing ? new double[frames] : null;
+        double[]? particleDrawGpu = timing ? new double[frames] : null;
         double[]? uiGpu = timing ? new double[frames] : null;
         double[]? presentGpu = timing ? new double[frames] : null;
         double[]? decalGpu = timing ? new double[frames] : null;
@@ -210,9 +229,18 @@ public static class Headless
                 spanGpu[k][i] = spans!.Milliseconds[k];
             for (var k = 0; k < passGpu?.Length; k++)
                 passGpu[k][i] = passes!.Milliseconds[k];
+            if (mirrored == null && renderer.Reflection?.Spans is { } made)
+            {
+                mirrored = made;
+                mirroredGpu = [.. made.Names.Select(_ => new double[frames])];
+            }
+            for (var k = 0; k < mirroredGpu.Length; k++)
+                mirroredGpu[k][i] = mirrored!.Milliseconds[k];
             ssaoGpu![i] = gpuTimes.SsaoMs;
             contactGpu![i] = gpuTimes.ContactMs;
             particleGpu![i] = gpuTimes.ParticleMs;
+            particleSimGpu![i] = gpuTimes.ParticleSimMs;
+            particleDrawGpu![i] = gpuTimes.ParticleDrawMs;
             uiGpu![i] = gpuTimes.UiMs;
             presentGpu![i] = gpuTimes.PresentMs;
             decalGpu![i] = gpuTimes.DecalMs;
@@ -242,6 +270,8 @@ public static class Headless
             SsaoGpuMs = ssaoGpu,
             ContactGpuMs = contactGpu,
             ParticleGpuMs = particleGpu,
+            ParticleSimGpuMs = particleSimGpu,
+            ParticleDrawGpuMs = particleDrawGpu,
             UiGpuMs = uiGpu,
             PresentGpuMs = presentGpu,
             DecalGpuMs = decalGpu,
@@ -258,6 +288,9 @@ public static class Headless
             SpanGpuMs = spanGpu,
             PassNames = passes?.Names,
             PassGpuMs = passGpu,
+            ReflectionNames = mirrored?.Names,
+            ReflectionGpuMs = mirroredGpu,
+            ReflectionLevels = [.. renderer.Reflection?.Levels ?? []],
             DrawNames = renderer.GpuDriven.Layout.DrawNames,
             DrawCounts = timing ? renderer.GpuDriven.VisibleCounts.ToArray() : null,
             ResidentInstances = renderer.GpuDriven.Layout.StaticCount,

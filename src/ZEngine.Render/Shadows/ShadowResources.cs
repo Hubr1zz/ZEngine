@@ -52,6 +52,14 @@ public sealed unsafe class ShadowResources : IDisposable
 
     public GpuTexture CookieTexture { get; }
 
+    /// <summary>Exchanges <see cref="UniformBuffer"/> with the one of another view; call it again to put it back.</summary>
+    internal void SwapUniforms(ref WGPUBufferImpl* uniforms)
+    {
+        var own = UniformBuffer;
+        UniformBuffer = uniforms;
+        uniforms = own;
+    }
+
     /// <summary>Uploads the computed frame (uniform, view slots, local matrices). Lights are written by the renderer.</summary>
     public void Upload()
     {

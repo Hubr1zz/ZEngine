@@ -275,6 +275,8 @@ public sealed unsafe class MeshDrawGpuTests(ITestOutputHelper output)
     public void TheShaftLooksTheSameWithAndWithoutCulling()
     {
         var (scene, settings) = Shaft();
+        // Their blending order may change from run to run (ParticlePass).
+        scene.Particles = null;
         Assert.True(scene.Cameras.Count >= 3);
         var start = scene.Cameras[0].Pose;
         var moved = start with { Position = start.Position + new Vector3(0.6f, 0.1f, -0.8f), Yaw = start.Yaw + 0.35f };

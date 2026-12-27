@@ -4,7 +4,7 @@ namespace ZEngine.Render;
 
 /// <summary>
 /// CPU mirror of the D35 surface shading formulas of Shaders/shade_palette.wgsl, shared by lighting.wgsl and forward passes (row_light_ratio, base_color +
-/// apply_texture_detail, lit_color); keep both in step.
+/// apply_texture_detail, lit_color), and of the light through thin surfaces of Shaders/transmission.wgsl; keep both in step.
 /// </summary>
 public static class ShadingMath
 {
@@ -35,4 +35,16 @@ public static class ShadingMath
     /// exposure curve (palette.light_scale) applied to colored light.
     /// </summary>
     public static Vector3 Lit(Vector3 albedo, Vector3 light, float lightScale) => albedo * (Vector3.One - Vector3.Exp(-light * lightScale));
+
+    /// <summary>
+    /// Share of the light from one side of a thin surface that comes out of the other: transmission x thinness x cosine, 0 when the
+    /// light is on the side seen. <paramref name="facing"/> = normal toward the viewer · direction to the light.
+    /// </summary>
+    public static float Transmitted(float facing, float transmission, float thinness) => transmission * thinness * MathF.Max(-facing, 0f);
+
+    /// <summary>Share of transmitted light in the light amount of a pixel.</summary>
+    public static float TransmittedShare(float through, float amount) => Math.Clamp(through / MathF.Max(amount, 1e-6f), 0f, 1f);
+
+    /// <summary>Palette branch with transmission_row, OKLab: that row's color plus the texture detail, by the share of the light that came through.</summary>
+    public static Vector3 TransmittedColor(Vector3 color, Vector3 rowLab, Vector3 detailLab, float share) => Vector3.Lerp(color, rowLab + detailLab, share);
 }

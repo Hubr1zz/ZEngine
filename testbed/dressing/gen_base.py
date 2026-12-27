@@ -62,21 +62,25 @@ Strength S: wall 6, floor 6, moss 7, trim 8 (the trim rail strip uses 4x, becaus
 slope is tiny). Flat areas encode exactly (128, 128, 255).
 AO: cavity = clamp(box_blur(H, radius 12) - H, 0, inf); ao = clamp(1 - cavity, 0.55, 1).
 
-Run (from the repository root):
-  python -I testbed/dressing/gen_base.py [--out <dir>]
+Run (any Python 3 with numpy; the entry finds one):
+  pwsh tools/regen-assets.ps1 base          (or: <python> -I testbed/dressing/gen_base.py [--out <dir>])
 Deterministic: one fixed np.random.default_rng(seed) per texture set, output is byte-identical.
 """
 import argparse
 import os
 import struct
+import sys
 import time
-import zlib
+from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dressing'))   # gen_common.py; -I and Blender's -P leave this folder out
+import gen_common as common  # noqa: E402
+
 HI, MID, LO, DARK = 0.92, 0.74, 0.52, 0.28
 TWO_PI = 2.0 * np.pi
-OUT_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "greybox", "textures"))
+OUT_DIR = str(common.out_path("testbed/greybox/textures"))
 LIGHT = np.array([0.4, 0.5, 0.75]) / np.linalg.norm([0.4, 0.5, 0.75])
 
 STRIPS = ["pilaster face", "slab edge", "rail", "door frame", "stair nosing", "bevel frame", "panel", "plain"]
@@ -862,18 +866,7 @@ def make_trim():
 
 # ----------------------------------------------------------------------------- output
 def write_png(path, rgb):
-    h, w, _ = rgb.shape
-    raw = np.zeros((h, 1 + w * 3), np.uint8)
-    raw[:, 1:] = rgb.reshape(h, w * 3)
-
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw.tobytes(), 6)) + chunk(b"IEND", b"")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(png)
+    common.write_bytes(path, common.png_of(rgb, 6))
 
 
 def png_size(path):

@@ -27,9 +27,9 @@ public sealed class GBufferLayout
     public static GBufferLayout Default { get; } = new(
         [
             new("gbuffer.material", WGPUTextureFormat.RGBA16Uint, WGPUTextureSampleType.Uint, "texture_2d<u32>",
-                "r=primary palette row 0..255, g=secondary row 0..255, b=secondary row weight 0..255, high bytes of rgb=pen strokes, coverage, needed density and middle of the group (hatch.wgsl) or, with brush_light, the brush axis in rg (common.wgsl), a=material index (bits 0..14) | emissive flag (bit 15)"),
+                "r=primary palette row 0..255, g=secondary row 0..255, b=secondary row weight 0..255, high bytes of rgb=pen strokes, coverage, needed density and middle of the group (hatch.wgsl) or, with brush_light, the brush axis in rg, or on cards and grass with transmission the side seen in rg (common.wgsl), a=material index (bits 0..14) | emissive flag (bit 15)"),
             new("gbuffer.albedo", WGPUTextureFormat.RGBA8Unorm, WGPUTextureSampleType.UnfilterableFloat, "texture_2d<f32>",
-                "rgb=texture color (glTF baseColorFactor x vertex color x baseColor texture), a=per-pixel t mask (1; effective t = a x material t)"),
+                "rgb=texture color (glTF baseColorFactor x vertex color x baseColor texture), a=per-pixel t mask (1; effective t = a x material t), brush relief with brush_light, thinness with transmission (transmission.wgsl)"),
             new("gbuffer.normal", WGPUTextureFormat.RGBA16Float, WGPUTextureSampleType.UnfilterableFloat, "texture_2d<f32>",
                 "xyz=world normal (TBN x normal map, normalTexture.scale applied), w=AO (occlusion texture R, strength applied)"),
             new("gbuffer.motion", WGPUTextureFormat.RG16Float, WGPUTextureSampleType.UnfilterableFloat, "texture_2d<f32>",

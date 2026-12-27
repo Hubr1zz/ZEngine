@@ -1,0 +1,89 @@
+# Rain on water (docs/雨淋潮湿.md 6.2): the pond of pond.scene with a small roof on posts over a part of it and one leak
+# in that roof. In the open the rain rings the water, under the roof only the leak does.
+
+entity.ground.transform.position = 0 0 0
+entity.ground.transform.rotation = 0 0 0
+entity.ground.transform.scale = 1 1 1
+entity.ground.grass.bend = 0.25
+entity.ground.grass.density_map = testbed/assets/pond/density.png
+entity.ground.grass.grid = 72
+entity.ground.grass.height_max = 0.7
+entity.ground.grass.height_min = 0.3
+entity.ground.grass.ring = 7
+entity.ground.grass.width = 0.09
+entity.ground.grass.wind = 1
+entity.ground.grass.wrap = 0.5
+entity.ground.heightfield.height_map = testbed/assets/pond/height.png
+entity.ground.heightfield.height_max = 2
+entity.ground.heightfield.height_min = -1
+entity.ground.heightfield.size = 48
+
+entity.leak.transform.position = -2.2 2.74 0.4
+entity.leak.transform.rotation = 0 0 0
+entity.leak.transform.scale = 1 1 1
+entity.leak.emitter.brightness = 1
+entity.leak.emitter.end = 1 0 0
+entity.leak.emitter.radius = 0.5
+entity.leak.emitter.rate = 1.2
+entity.leak.emitter.shape = point
+entity.leak.emitter.size = 1 1 1
+entity.leak.emitter.type = testbed/assets/particles/drip.particle
+
+entity.pool.transform.position = 0 0.25 0
+entity.pool.transform.rotation = 0 0 0
+entity.pool.transform.scale = 1 1 1
+entity.pool.water.resolution = 128
+entity.pool.water.size = 16
+
+entity.shed_post_1.transform.position = -4.4 1.1 -1.6
+entity.shed_post_1.transform.rotation = 0 0 0
+entity.shed_post_1.transform.scale = 1 1 1
+entity.shed_post_1.box.material = metal
+entity.shed_post_1.box.size = 0.14 3.6 0.14
+
+entity.shed_post_2.transform.position = 0.0 1.1 -1.6
+entity.shed_post_2.transform.rotation = 0 0 0
+entity.shed_post_2.transform.scale = 1 1 1
+entity.shed_post_2.box.material = metal
+entity.shed_post_2.box.size = 0.14 3.6 0.14
+
+entity.shed_post_3.transform.position = -4.4 1.1 2.4
+entity.shed_post_3.transform.rotation = 0 0 0
+entity.shed_post_3.transform.scale = 1 1 1
+entity.shed_post_3.box.material = metal
+entity.shed_post_3.box.size = 0.14 3.6 0.14
+
+entity.shed_post_4.transform.position = 0.0 1.1 2.4
+entity.shed_post_4.transform.rotation = 0 0 0
+entity.shed_post_4.transform.scale = 1 1 1
+entity.shed_post_4.box.material = metal
+entity.shed_post_4.box.size = 0.14 3.6 0.14
+
+entity.shed_roof.transform.position = -2.2 2.95 0.4
+entity.shed_roof.transform.rotation = 0 0 0
+entity.shed_roof.transform.scale = 1 1 1
+entity.shed_roof.box.material = metal
+entity.shed_roof.box.size = 5 0.12 4.6
+
+entity.sun.transform.position = 0 0 0
+entity.sun.transform.rotation = -36.910793 34.286877 0
+entity.sun.transform.scale = 1 1 1
+entity.sun.light.bounce_row = none
+entity.sun.light.color = 1 0.96 0.88
+entity.sun.light.follow_sky = 0
+entity.sun.light.inner_cone = 0
+entity.sun.light.intensity = 1600
+entity.sun.light.outer_cone = 45
+entity.sun.light.range = 0
+entity.sun.light.scatter_distance = 0
+entity.sun.light.scatter_intensity = 0
+entity.sun.light.scatter_radius = 8
+entity.sun.light.tint = 0
+entity.sun.light.type = directional
+entity.sun.light.vol_intensity = 1
+entity.sun.light.vol_range = 0
+
+entity.view.transform.position = 0 1.9 7.2
+entity.view.transform.rotation = -14 14 0
+entity.view.transform.scale = 1 1 1
+entity.view.camera.default = 1

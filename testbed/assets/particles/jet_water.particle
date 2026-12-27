@@ -1,0 +1,29 @@
+# Column of water that shoots up where a drop of a storm strikes the pond: in the hit list of rain_water.particle. Its foot
+# stays under the surface, which hides it, so it grows out of the water and sinks back.
+spawn = lifetime size cone brightness
+spawn.lifetime.min = 0.16
+spawn.lifetime.max = 0.42
+spawn.size.min = 0.007
+spawn.size.max = 0.016
+# 1.1-2.4 m/s: 6 to 30 cm high.
+spawn.cone.min = 1.1
+spawn.cone.max = 2.4
+spawn.cone.inner = 0
+spawn.cone.outer = 10
+spawn.brightness.min = 0.5
+spawn.brightness.max = 1.3
+
+update = gravity
+update.gravity.accel = 0 -9.81 0
+
+render = streak light fade
+render.streak.stretch = 0.07
+render.streak.min_px = 1.2
+render.streak.soft_depth = 0.02
+render.streak.reactive = 0.85
+render.light.row = atmosphere
+render.light.brightness = 0.4
+render.light.phase_g = 0.3
+render.light.ambient = 1.2
+render.fade.in = 0
+render.fade.out = 0.5

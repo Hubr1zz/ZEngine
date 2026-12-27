@@ -1,0 +1,28 @@
+# Droplets of a storm: in the hit list of rain_storm.particle. Higher, larger and brighter than splash.particle.
+spawn = lifetime size cone brightness
+spawn.lifetime.min = 0.12
+spawn.lifetime.max = 0.42
+spawn.size.min = 0.003
+spawn.size.max = 0.009
+# 0.8-2.6 m/s: hops of up to 35 cm.
+spawn.cone.min = 0.8
+spawn.cone.max = 2.6
+spawn.cone.inner = 10
+spawn.cone.outer = 45
+spawn.brightness.min = 0.5
+spawn.brightness.max = 1.5
+
+update = gravity
+update.gravity.accel = 0 -9.81 0
+
+render = streak light fade
+render.streak.stretch = 0.012
+render.streak.min_px = 1.2
+render.streak.soft_depth = 0.01
+render.streak.reactive = 0.85
+render.light.row = atmosphere
+render.light.brightness = 1.2
+render.light.phase_g = 0.3
+render.light.ambient = 1.2
+render.fade.in = 0
+render.fade.out = 0.4

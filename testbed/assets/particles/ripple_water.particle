@@ -1,0 +1,19 @@
+# Rings that a heavy drop sends out on water: in the hit list of drip.particle (docs/粒子系统.md 2.4). The rings of the rain
+# are in the water itself (rain.water), without particles.
+spawn = lifetime size brightness
+spawn.lifetime.min = 1.1
+spawn.lifetime.max = 1.5
+# Diameter at the end.
+spawn.size.min = 0.36
+spawn.size.max = 0.5
+spawn.brightness.min = 0.8
+spawn.brightness.max = 1.2
+
+# Lighter and darker by up to this share of the picture.
+render = wave fade
+render.wave.rings = 5.5
+render.wave.strength = 1
+render.wave.soft_depth = 0.15
+render.wave.reactive = 0.5
+render.fade.in = 0
+render.fade.out = 0.5

@@ -32,8 +32,10 @@ fn fs_main(@builtin(position) frag: vec4f) -> @location(0) vec4f {
         d = length(world_position(frag.xy, z) - frame.camera_pos);
     }
     if (z < 1.0 && !sky) {
-        if ((flags & FOLIAGE_FLAG) != 0u) {
+        if ((flags & OUTLINE_FOLIAGE_FLAG) != 0u) {
             c = vec4f(outlined(c.rgb, coord, z, d, outline.foliage), c.a);
+        } else if ((flags & OUTLINE_DECOR_FLAG) != 0u) {
+            c = vec4f(outlined(c.rgb, coord, z, d, outline.decor), c.a);
         } else {
             c = vec4f(outlined(c.rgb, coord, z, d, outline.building), c.a);
         }

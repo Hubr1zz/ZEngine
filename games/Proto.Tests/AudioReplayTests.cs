@@ -7,7 +7,7 @@ namespace ZEngine.Games.Proto.Tests;
 
 /// <summary>
 /// Sound events come out of a running world without touching it (D28): footsteps are heard, the state hash is the same
-/// with and without sound, and the same replay gives the same samples. Uses the runtime's own event code (CreatureSounds.cs) and the game's sounds.
+/// with and without sound, and the same replay gives the same samples. Uses the runtime's own way of the events (Presentation.cs, CreatureSounds.cs) and the game's sounds.
 /// </summary>
 public sealed class AudioReplayTests
 {
@@ -23,11 +23,12 @@ public sealed class AudioReplayTests
         using var backend = new NullAudioBackend();
         using var bank = new SoundBank(backend, Path.Combine(CreatureScenes.Root, TestGame.Game.AssetRoot, "audio", "sounds"), TextWriter.Null);
         using var audio = new AudioSystem(backend, bank, TextWriter.Null);
+        var presentation = new Presentation(TestGame.Game, null, TextWriter.Null) { Audio = audio };
         for (var i = 0; i < Ticks; i++)
         {
             silent.Step(InputFrame.Neutral(TestGame.Layout));
             heard.Step(InputFrame.Neutral(TestGame.Layout));
-            CreatureSounds.Post(heard, audio);
+            presentation.AfterTick(heard);
             audio.Update(default, -System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitY, OfflineAudio.Step);
         }
         Assert.Equal(silent.ComputeHash(), heard.ComputeHash());
@@ -53,11 +54,12 @@ public sealed class AudioReplayTests
         using var world = CreatureScenes.NewWorld("lizard_flat", seed);
         using var audio = new OfflineAudio(("footstep", Footstep));
         audio.System.SetMix(AudioMix.Default with { Events = new Dictionary<string, string> { [CreatureSounds.FootDown] = "footstep" } });
+        var presentation = new Presentation(TestGame.Game, null, TextWriter.Null) { Audio = audio.System };
         var mix = new List<float>();
         for (var i = 0; i < Ticks; i++)
         {
             world.Step(InputFrame.Neutral(TestGame.Layout));
-            CreatureSounds.Post(world, audio.System);
+            presentation.AfterTick(world);
             audio.Listener = world.Field.Creatures[0].Limbs.Limbs[0].Foot + new System.Numerics.Vector3(0f, 1.5f, 2f);
             mix.AddRange(audio.Frame());
         }

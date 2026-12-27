@@ -5,37 +5,50 @@ namespace ZEngine.Render;
 
 /// <summary>
 /// outline.*: one pixel wide lines where the depth jumps (outline.wgsl), with one set of values for plants
-/// (outline.foliage.*: materials marked as foliage, grass included) and one for everything else (outline.building.*).
-/// A trial, off by default.
+/// (outline.foliage.*: cards, grass and materials with outline = foliage), one for props (outline.decor.*: materials with
+/// outline = decor) and one for everything else (outline.building.*).
+/// On by default; strength = 0 turns a group off.
 /// </summary>
 public sealed class OutlineSettings
 {
     public OutlineStyle Building { get; } = new();
 
-    public OutlineStyle Foliage { get; } = new();
+    /// <summary>Fainter, only near and only at larger jumps: every leaf edge is a jump, full lines would turn plants black.</summary>
+    public OutlineStyle Foliage { get; } = new() { Strength = 0.35f, Threshold = 0.04f, ThresholdFull = 0.15f, FadeNear = 3f, FadeFar = 12f };
+
+    public OutlineStyle Decor { get; } = new();
 
     public void Apply(ParamFile file)
     {
         Building.Apply(file, "outline.building.");
         Foliage.Apply(file, "outline.foliage.");
+        Decor.Apply(file, "outline.decor.");
     }
+}
+
+/// <summary>Which values of <see cref="OutlineSettings"/> draw the lines of a material (.materials <c>outline</c>).</summary>
+public enum OutlineGroup
+{
+    Building,
+    Foliage,
+    Decor,
 }
 
 /// <summary>The lines of one group of surfaces (<see cref="OutlineSettings"/>).</summary>
 public sealed class OutlineStyle
 {
     /// <summary>strength: opacity of the line, 0..1; 0 = off. A line cannot be thinner than a pixel, a lower strength makes it look so.</summary>
-    public float Strength { get; private set; }
+    public float Strength { get; internal set; } = 1f;
 
     /// <summary>threshold / threshold_full: depth jump, relative to the distance, at which a line starts and at which it is full.</summary>
-    public float Threshold { get; private set; } = 0.006f;
+    public float Threshold { get; internal set; } = 0.006f;
 
-    public float ThresholdFull { get; private set; } = 0.012f;
+    public float ThresholdFull { get; internal set; } = 0.012f;
 
     /// <summary>fade_near / fade_far: camera distance (m) at which the lines start to fade and are gone, on top of the fog.</summary>
-    public float FadeNear { get; private set; } = 15f;
+    public float FadeNear { get; internal set; } = 15f;
 
-    public float FadeFar { get; private set; } = 40f;
+    public float FadeFar { get; internal set; } = 40f;
 
     /// <summary>fade_curve: exponent of the fade; 1 = even, above 1 most of it goes close to fade_near, below 1 close to fade_far.</summary>
     public float FadeCurve { get; private set; } = 1f;

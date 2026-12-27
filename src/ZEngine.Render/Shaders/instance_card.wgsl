@@ -22,6 +22,7 @@ struct VsOut {
     @location(3) @interpolate(flat) material: u32,
     @location(4) clip_now: vec4f,
     @location(5) clip_prev: vec4f,
+    @location(6) world: vec3f,
 }
 
 @vertex
@@ -48,6 +49,7 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, @builtin(instance_index) in
     out.material = material;
     out.clip_now = frame.view_proj_nojitter * vec4f(world, 1.0);
     out.clip_prev = frame.prev_view_proj * vec4f(world_prev, 1.0);
+    out.world = world;
     return out;
 }
 
@@ -72,10 +74,15 @@ fn covered(v: VsOut) -> bool {
 fn gbuffer(v: VsOut) -> GBufferOut {
     let mat = materials[v.material];
     let texel = textureSample(atlas_tex, material_sampler, v.uv);
+    let side = foliage_side(v.world);
     var out: GBufferOut;
     let weight = u32(round(clamp(mat.secondary_weight * texel.g, 0.0, 1.0) * 255.0));
     out.material = vec4u(mat.palette_row, mat.secondary_row, weight, v.material & MATERIAL_INDEX_MASK);
     out.albedo = vec4f(vec3f(texel.r * v.color.b * 2.0), 1.0);
+    if (mat.transmission > 0.0) {
+        out.material = out.material | vec4u(brush_axis_pack(side), 0u, 0u);
+        out.albedo.a = 1.0 - texel.g;   // stems and roots let no light through
+    }
     let ao = 0.72 + 0.28 * sqrt(clamp(v.color.r, 0.0, 1.0));
     out.normal = vec4f(normalize(v.normal), ao);
     out.motion = vec2f(4.0);

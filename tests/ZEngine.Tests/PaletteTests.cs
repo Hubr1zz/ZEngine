@@ -304,18 +304,18 @@ public sealed class PaletteTests
             var palette = PaletteFile.Parse(Normalize(Palette1), "test");
             var scene = SceneWith("Floor", "Wall");
             scene.PaletteOpen = palette;
-            Assert.Equal(["Wall"], MaterialsFile.Sync(scene, scenePath));
+            Assert.Equal(["Wall"], MaterialsFile.Sync(scene, scenePath).Added);
             // Written beside the file and moved over it; nothing stays behind.
             Assert.Equal([path], Directory.GetFiles(folder));
             var text = File.ReadAllText(path);
             Assert.Contains("\nmaterial.Floor.row2_weight = 0.25\n", text);
             Assert.Contains("\n#~ material.Lamp.a = 0.5\n", text);
             MaterialsFile.Apply(scene, MaterialsFile.Load(path), palette, "test");
-            Assert.Empty(MaterialsFile.Sync(scene, scenePath));
+            Assert.Empty(MaterialsFile.Sync(scene, scenePath).Added);
             Assert.Equal(text, File.ReadAllText(path));
 
             // The lamp comes back with the values it had.
-            Assert.Empty(MaterialsFile.Sync(SceneWith("Floor", "Lamp"), scenePath));
+            Assert.Empty(MaterialsFile.Sync(SceneWith("Floor", "Lamp"), scenePath).Added);
             Assert.Equal(original, string.Concat(File.ReadAllLines(path).Where(line => !line.StartsWith("#~", StringComparison.Ordinal)).Select(line => line + "\n")));
         }
         finally

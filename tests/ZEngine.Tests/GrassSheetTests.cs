@@ -93,12 +93,12 @@ public sealed unsafe class GrassSheetTests(ITestOutputHelper output)
 
     private static RenderSettings Settings(int msaa = 4, bool smaa = false) => new() { TaaEnabled = false, BloomEnabled = false, FogEnabled = false, ProbeEnabled = false, SmaaEnabled = smaa, Sheet = { Msaa = msaa } };
 
-    private static Scene Field(bool sheet = true)
+    private static Scene Field(bool sheet = true, string more = "")
     {
         var text = "entity.sun.transform.rotation = -14 160 0\nentity.sun.light.type = directional\nentity.sun.light.intensity = 1.6\nentity.box.transform.position = 2.2 1 -0.25\nentity.box.box.size = 2 2 2\n";
         if (sheet)
             text += "entity.ground.grass_sheet.size = 100\n";
-        return SceneLoader.Load(TestScenes.Compose(text), TestRepo.Root, TextWriter.Null);
+        return SceneLoader.Load(TestScenes.Compose(text + more), TestRepo.Root, TextWriter.Null);
     }
 
     private static byte[] Render(GpuDevice gpu, Scene scene, RenderSettings settings, CameraPose? camera = null, int frames = 3)
@@ -341,6 +341,118 @@ public sealed unsafe class GrassSheetTests(ITestOutputHelper output)
         return sum / (pixels.Length / 4.0);
     }
 
+    // A lamp of 60 cd among the grass, 1.5 m above the ground; the camera stands at z = 6 and looks toward -z.
+    private static string Lamp(float z, string more = "", string name = "lamp") => FormattableString.Invariant($"entity.{name}.transform.position = -1.5 1.9 {z}\nentity.{name}.light.type = point\nentity.{name}.light.intensity = 60\nentity.{name}.light.range = 12\n{more}");
+
+    private static RenderSettings Lights(string more = "")
+    {
+        var settings = Settings(1);
+        settings.Sheet.Debug = GrassSheetDebug.Lights;
+        GrassSheetParamsTests.Apply(settings.Sheet, more);
+        return settings;
+    }
+
+    // The debug view holds linear numbers; the picture has the sRGB curve on them.
+    private static double Linear(byte[] pixels, int channel, int fromRow, int toRow) => Enumerable.Range(fromRow * Width, (toRow - fromRow) * Width).Average(i => Math.Pow(pixels[i * 4 + channel] / 255.0, 2.2));
+
+    private static double Mean(byte[] pixels, int channel, int fromRow = 0, int toRow = Height) => Enumerable.Range(fromRow, toRow - fromRow).Average(row => Enumerable.Range(0, Width).Average(x => (double)pixels[(row * Width + x) * 4 + channel]));
+
+    // Two pictures of the same sheet differ in a few pixels (docs/草浪.md): the share of those that differ.
+    private static double Differing(byte[] a, byte[] b)
+    {
+        var count = 0;
+        for (var i = 0; i < a.Length; i += 4)
+        {
+            if (Math.Abs(a[i] - b[i]) > 2 || Math.Abs(a[i + 1] - b[i + 1]) > 2 || Math.Abs(a[i + 2] - b[i + 2]) > 2)
+                count++;
+        }
+        return count / (a.Length / 4.0);
+    }
+
+    [Fact]
+    public void ALampLightsTheGrassInFrontOfItAndShinesThroughItFromBehind()
+    {
+        using var gpu = GpuDevice.Create(null);
+        // The rows between the two lamps: one shines on them from the camera's side, the other from behind.
+        var front = Render(gpu, Field(more: Lamp(4f)), Lights());
+        var behind = Render(gpu, Field(more: Lamp(-3f)), Lights());
+        var none = Render(gpu, Field(), Lights());
+        var (from, to) = (70, 130);
+        output.WriteLine($"front / through: lamp before {Linear(front, 0, from, to):F3} / {Linear(front, 1, from, to):F3}, behind {Linear(behind, 0, from, to):F3} / {Linear(behind, 1, from, to):F3}, none {Linear(none, 0, from, to):F3} / {Linear(none, 1, from, to):F3}");
+        Assert.True(Linear(front, 0, from, to) > 2 * Linear(front, 1, from, to));
+        Assert.True(Linear(behind, 1, from, to) > 1.2 * Linear(behind, 0, from, to));
+        Assert.True(Linear(none, 1, from, to) < 0.05 * Linear(behind, 1, from, to));
+        // sheet.transmission = 0 leaves the front side and nothing else.
+        var opaque = Render(gpu, Field(more: Lamp(-3f)), Lights("sheet.transmission = 0\n"));
+        Assert.True(Linear(opaque, 1, from, to) < 0.05 * Linear(behind, 1, from, to), $"through {Linear(opaque, 1, from, to):F3}");
+        Assert.Equal(Linear(behind, 0, from, to), Linear(opaque, 0, from, to), 0.01);
+    }
+
+    [Fact]
+    public void AWallKeepsTheLampOffTheGrass()
+    {
+        using var gpu = GpuDevice.Create(null);
+        const string wall = "entity.wall.transform.position = 0 1 -2.4\nentity.wall.box.size = 40 4 0.1\n";
+        var spot = Lamp(-5f, "entity.lamp.transform.rotation = -10 180 0\n").Replace("= point", "= spot") + "entity.lamp.light.outer_cone = 60\nentity.lamp.light.inner_cone = 50\n";
+        foreach (var lamp in new[] { Lamp(-3f), spot })
+        {
+            var open = Render(gpu, Field(more: lamp), Lights());
+            var walled = Render(gpu, Field(more: lamp + wall), Lights());
+            // Everything below the wall's foot is on the camera's side of it.
+            var (from, to) = (100, Height);
+            output.WriteLine($"through {Mean(open, 1, from, to):F2}, behind a wall {Mean(walled, 1, from, to):F2}");
+            Assert.True(Mean(open, 1, from, to) > 5);
+            Assert.True(Mean(walled, 1, from, to) < 0.05 * Mean(open, 1, from, to));
+            Assert.True(Mean(walled, 0, from, to) < 0.05 * Mean(open, 0, from, to));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void ALampThatReachesNoGrassChangesNothing(int msaa)
+    {
+        using var gpu = GpuDevice.Create(null);
+        var settings = Settings(msaa);
+        var plain = Render(gpu, Field(), settings);
+        var noise = Differing(plain, Render(gpu, Field(), settings));
+        var far = Differing(plain, Render(gpu, Field(more: Lamp(-3f).Replace("-1.5 1.9", "0 60")), settings));
+        var off = Differing(plain, Render(gpu, Field(more: Lamp(-3f).Replace("intensity = 60", "intensity = 0")), settings));
+        output.WriteLine($"differing pixels: twice the same {noise:P3}, lamp out of reach {far:P3}, lamp off {off:P3}");
+        Assert.True(far < 0.002 && off < 0.002);
+    }
+
+    [Fact]
+    public void AtNightALampBrightensTheGrassAndItsTintDyesIt()
+    {
+        using var gpu = GpuDevice.Create(null);
+        const string night = "sun.intensity = 0.05\nprobe.sky_intensity = 0.05\nsky.intensity = 0.05\n";
+        var dark = Render(gpu, Field(), Weather("night", night, 0f));
+        var lit = Render(gpu, Field(more: Lamp(-3f)), Weather("night", night, 0f));
+        var red = Lamp(-3f, "entity.lamp.light.color = 1 0.05 0.05\nentity.lamp.light.intensity = 200\n").Replace("entity.lamp.light.intensity = 60\n", "");
+        var undyed = Render(gpu, Field(more: red), Weather("night", night, 0f));
+        var dyed = Render(gpu, Field(more: red + "entity.lamp.light.tint = 0.3\n"), Weather("night", night, 0f));
+        output.WriteLine($"green {Mean(dark, 1, 60):F1} -> {Mean(lit, 1, 60):F1}; red {Mean(undyed, 0, 60):F1} -> {Mean(dyed, 0, 60):F1} with tint");
+        Assert.True(Mean(lit, 1, 60) > 1.3 * Mean(dark, 1, 60));
+        // Without tint the light only moves the grass along its own ramps: it stays green.
+        Assert.True(Mean(undyed, 1, 60) > Mean(undyed, 0, 60));
+        Assert.True(Mean(dyed, 0, 60) > Mean(undyed, 0, 60) + 5);
+    }
+
+    [Fact]
+    public void TheClusterGridChangesNothingOfTheLampsOnTheGrass()
+    {
+        using var gpu = GpuDevice.Create(null);
+        var lamps = Lamp(-3f) + Lamp(3f, "entity.near.light.range = 3\n", "near").Replace("entity.near.light.range = 12\n", "") + Lamp(-20f, "", "far");
+        var settings = Settings();
+        var clustered = Render(gpu, Field(more: lamps), settings);
+        settings.ClusterEnabled = false;
+        var walked = Render(gpu, Field(more: lamps), settings);
+        var share = Differing(clustered, walked);
+        output.WriteLine($"differing pixels {share:P3}");
+        Assert.True(share < 0.002);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(4)]
@@ -348,7 +460,7 @@ public sealed unsafe class GrassSheetTests(ITestOutputHelper output)
     {
         using var gpu = GpuDevice.Create(null);
         using var target = new OffscreenTarget(gpu, Width, Height);
-        using var renderer = new Renderer(gpu, Field(), target.Format, TextWriter.Null);
+        using var renderer = new Renderer(gpu, Field(more: Lamp(-3f)), target.Format, TextWriter.Null);
         var settings = Settings(msaa, true);
         settings.FogEnabled = true;
         settings.Rain.Enabled = true;

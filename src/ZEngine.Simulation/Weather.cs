@@ -5,8 +5,23 @@ namespace ZEngine.Simulation;
 /// <summary>Input actions of the weather (docs/雨淋潮湿.md 第 3 节), ids declared per D17.</summary>
 public static class WeatherActions
 {
-    /// <summary>Target rain intensity 0..1 (analog, held; negative counts as 0). Old replays without it keep the rain off.</summary>
+    /// <summary>
+    /// The developer's override of the rain (analog, held; 天气 panel): 0 = none, the game decides (<see cref="IWeatherDriver"/>;
+    /// no rain in a game without one); above 0 = that much rain; below 0 = no rain. Old replays without it keep the rain off.
+    /// </summary>
     [Id("weather.rain")] public const string Rain = "weather.rain";
+}
+
+/// <summary>
+/// When and how much it rains (docs/表现通道设计.md 第 2 节): a world module of the game implements this, and
+/// <see cref="WeatherField"/> asks the first one in step order every tick. The answer is part of the simulation: compute it from
+/// the world's state only (the module's own counters), never from the clock or the screen. A driver stepping after
+/// <c>weather.field</c> is heard one tick later.
+/// </summary>
+public interface IWeatherDriver
+{
+    /// <summary>Target rain intensity 0..1 for this tick; the rain follows it over <see cref="WeatherRates.RainFollowSeconds"/>.</summary>
+    float RainTarget(World world);
 }
 
 /// <summary>
@@ -88,9 +103,10 @@ public partial struct Weather
 
 /// <summary>
 /// Engine module (<see cref="ModuleId"/>) holding the <see cref="Weather"/> state and its <see cref="WeatherRates"/>. A game
-/// that wants weather adds it to its worlds and puts <see cref="WeatherActions.Rain"/> (an axis) in its input layout; when the
-/// layout lacks the action the target rain is 0. When it rains is game design (docs/雨淋潮湿.md 第 10 节): the engine only
-/// integrates the given target into the wetness the renderer shows.
+/// that wants weather adds it to its worlds. When it rains is game design (docs/雨淋潮湿.md 第 10 节): a module of the game
+/// implementing <see cref="IWeatherDriver"/> gives the target, and <see cref="WeatherActions.Rain"/> (an axis of the game's
+/// input layout, optional) lets the developer override it; with neither the target is 0. The engine only integrates the target
+/// into the wetness the renderer shows. The driver is looked up among the world's modules, so it adds nothing to this state.
 /// </summary>
 [State]
 public sealed partial class WeatherField : IWorldModule
@@ -110,8 +126,30 @@ public sealed partial class WeatherField : IWorldModule
 
     public void Step(World world, InputFrame input)
     {
-        var target = input.Layout.IndexOf(WeatherActions.Rain) >= 0 ? InputFrame.AxisToFloat(input.GetAxis(WeatherActions.Rain)) : 0f;
-        _weather.Step(target, world.TickSeconds, Rates);
+        _weather.Step(Target(world, input), world.TickSeconds, Rates);
+    }
+
+    /// <summary>The rain asked for this tick: the developer's override when the axis is not 0, else the game's driver, else none.</summary>
+    public static float Target(World world, InputFrame input)
+    {
+        var asked = input.Layout.IndexOf(WeatherActions.Rain) >= 0 ? input.GetAxis(WeatherActions.Rain) : (short)0;
+        if (asked > 0)
+            return InputFrame.AxisToFloat(asked);
+        if (asked < 0)
+            return 0f;
+        var wanted = world.Get<IWeatherDriver>()?.RainTarget(world) ?? 0f;
+        // A driver's NaN would stay in the state forever.
+        if (!float.IsFinite(wanted))
+            return 0f;
+        return wanted;
+    }
+
+    /// <summary>The axis value recording <paramref name="rain"/> as the developer's override: no rain is -1, and a little rain never rounds to "no override".</summary>
+    public static short OverrideAxis(float rain)
+    {
+        if (!(rain > 0f))
+            return (short)-InputFrame.AxisMax;
+        return Math.Max(InputFrame.QuantizeAxis(rain), (short)1);
     }
 
     public void Write(ParamWriter writer) => WriteState(writer, "");

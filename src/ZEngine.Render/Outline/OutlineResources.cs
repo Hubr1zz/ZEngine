@@ -34,12 +34,13 @@ public struct GpuOutlineStyle
     };
 }
 
-/// <summary>WGSL <c>Outline</c> (outline.wgsl, 96 bytes, uniform).</summary>
+/// <summary>WGSL <c>Outline</c> (outline.wgsl, 144 bytes, uniform).</summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct OutlineUniforms
 {
     public GpuOutlineStyle Building;
     public GpuOutlineStyle Foliage;
+    public GpuOutlineStyle Decor;
 }
 
 /// <summary>Uniform buffer of <see cref="OutlineSettings"/>, read by <see cref="FogApplyPass"/>.</summary>
@@ -47,7 +48,7 @@ public sealed unsafe class OutlineResources(GpuDevice gpu) : IDisposable
 {
     public WGPUBufferImpl* UniformBuffer { get; private set; } = gpu.CreateBuffer("outline.uniforms", (ulong)sizeof(OutlineUniforms), WGPU.WGPUBufferUsage_Uniform | WGPU.WGPUBufferUsage_CopyDst);
 
-    public void Upload(OutlineSettings settings) => gpu.Write(UniformBuffer, new OutlineUniforms { Building = GpuOutlineStyle.From(settings.Building), Foliage = GpuOutlineStyle.From(settings.Foliage) });
+    public void Upload(OutlineSettings settings) => gpu.Write(UniformBuffer, new OutlineUniforms { Building = GpuOutlineStyle.From(settings.Building), Foliage = GpuOutlineStyle.From(settings.Foliage), Decor = GpuOutlineStyle.From(settings.Decor) });
 
     public void Dispose()
     {

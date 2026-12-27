@@ -86,6 +86,8 @@ public sealed partial class RenderHotReload
     public HotReloadRecord? RebuildPasses(IReadOnlyCollection<Type> types)
     {
         var result = _renderer.Graph.RebuildPasses(pass => types.Any(type => type.IsInstanceOfType(pass)));
+        if (result.Error == null)
+            _renderer.DropReflection();
         if (result.Error != null)
             return new HotReloadRecord(HotReloadLayer.Code, HotReloadOutcome.Failed, "pass", result.FailedPass ?? "?", $"重建 pass 失败，继续使用旧版本：{FirstLine(result.Error.Message)}") { Detail = result.Error.ToString(), Key = "pass" };
         if (result.Rebuilt.Count == 0)
@@ -149,6 +151,7 @@ public sealed partial class RenderHotReload
             yield return new HotReloadRecord(HotReloadLayer.Data, HotReloadOutcome.Info, ShaderKind, file, "没有 pass 引用这个文件，未重建") { FullPath = paths[0] };
             yield break;
         }
+        _renderer.DropReflection();
         var ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         yield return new HotReloadRecord(HotReloadLayer.Data, HotReloadOutcome.Applied, ShaderKind, file, $"重建 {result.Rebuilt.Count} 个 pass（{string.Join(", ", result.Rebuilt)}），{result.Shaders} 个模块，{ms:F0} ms")
         {

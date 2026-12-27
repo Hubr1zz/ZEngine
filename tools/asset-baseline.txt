@@ -1,0 +1,5 @@
+# Findings of `ZTestbed assets check` that are known (docs/素材规范.md, section 8). Remove a line when it is fixed; never add one by hand.
+games/Empty/assets/audio/sounds/amb_corridor.sound: audio.channels: line 8: attenuation linear plays 'amb_corridor.flac' with 2 channel(s), expected 1
+games/Empty/assets/audio/sounds/lamp_buzz.sound: audio.channels: line 8: attenuation linear plays 'lamp_buzz.flac' with 2 channel(s), expected 1
+games/Empty/assets/audio/sounds/wind_draft.sound: audio.channels: line 8: attenuation linear plays 'wind_draft.flac' with 2 channel(s), expected 1
+testbed/assets/audio/sounds/wind_louver.sound: audio.channels: line 8: attenuation linear plays 'wind_louver.flac' with 2 channel(s), expected 1

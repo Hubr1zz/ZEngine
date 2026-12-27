@@ -57,9 +57,21 @@ internal sealed class Git(string root)
     public List<string> ChangedPaths(string commit, IEnumerable<string> paths)
     {
         string[] pathArguments = ["--", .. paths];
-        var changed = Lines(Query(["diff", "--name-only", commit, .. pathArguments]));
+        var changed = Lines(Query(["diff", "--name-only", commit, .. pathArguments])).Where(path => !SameBytes(commit, path));
         var untracked = Lines(Query(["ls-files", "--others", "--exclude-standard", .. pathArguments]));
         return changed.Concat(untracked).Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Whether the work-tree file has byte for byte the content the commit stores. Git calls a file changed when it moved
+    /// into Git LFS since that commit (the commit holds the file, the branch a pointer to it) although nothing in it differs.
+    /// </summary>
+    private bool SameBytes(string commit, string path)
+    {
+        if (!File.Exists(Path.Combine(root, path)))
+            return false;
+        var stored = Run("rev-parse", "--verify", "--quiet", $"{commit}:{path}");
+        return stored.ExitCode == 0 && stored.Stdout.Trim() == Query("hash-object", "--no-filters", "--", path).Trim();
     }
 
     /// <summary>Files of a commit matching the pathspec that contain the fixed string.</summary>

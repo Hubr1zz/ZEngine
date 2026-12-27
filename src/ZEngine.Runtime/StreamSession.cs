@@ -32,9 +32,6 @@ public sealed class StreamSession : IDisposable
     private readonly bool _realTime;
     private WorldPresentation? _presentation;
 
-    /// <summary>The game was asked for its movable things since the picture was made.</summary>
-    private bool _hasMoved;
-
     /// <summary>What the simulation runs in: the content the session began with.</summary>
     private readonly string _cacheRoot;
     private readonly string _assetRoot;
@@ -78,6 +75,15 @@ public sealed class StreamSession : IDisposable
     /// <summary>What <see cref="CreateScene(PaletteSource)"/> made last, with the windows around the camera.</summary>
     public Scene? Scene => _presentation?.Scene;
 
+    /// <summary>Counts the pictures made: a new one knows nothing of what the game changed (<see cref="Presentation"/> tells it again).</summary>
+    public int PictureVersion { get; private set; }
+
+    /// <summary>The lamps of the picture that the game can change; null before there is a picture.</summary>
+    public WorldLights? Lights => _presentation?.Lights;
+
+    /// <summary>The movable things of the picture; null before there is a picture.</summary>
+    public WorldObjects? Objects => _presentation?.Objects;
+
     /// <param name="realTime">A window that plays: late cells are logged and the picture never waits after its first frame. Otherwise (headless) everything waits.</param>
     /// <param name="slowdown">--load-slowdown.</param>
     /// <param name="parameters">Render parameters, for what the picture derives from the regions (rain map, moisture field); null when nothing is drawn.</param>
@@ -112,7 +118,7 @@ public sealed class StreamSession : IDisposable
 
     private Scene CreateScene(WorldContent content, PaletteSet palettes, bool allowGaps)
     {
-        _hasMoved = false;
+        PictureVersion++;
         _presentation = new WorldPresentation(content, palettes.Open, _queue, !_realTime, Console.Out, allowGaps, _probes == null ? null : (_bakes, _probes));
         (_presentation.Scene.PaletteOpen, _presentation.Scene.PaletteClosed, _presentation.Scene.RegionPalettes) = palettes;
         return _presentation.Scene;
@@ -127,38 +133,6 @@ public sealed class StreamSession : IDisposable
         if (stream.Reference != Reference)
             throw new FormatException($"the state belongs to {stream.Reference}, not to {Reference}");
         stream.Bind(world, _cells, game.Focus);
-    }
-
-    /// <summary>Once per frame: the lamps as the game has them now (<see cref="IGame.ChangeLights"/>).</summary>
-    public void ChangeLights(IGame game, World world)
-    {
-        if (_presentation is not { Lights: var lights })
-            return;
-        lights.Begin();
-        game.ChangeLights(world, lights);
-        lights.End();
-    }
-
-    /// <summary>After every tick: the movable things as the game has them now (<see cref="IGame.MoveObjects"/>).</summary>
-    public void MoveObjects(IGame game, World world)
-    {
-        if (_presentation is not { Objects: var objects })
-            return;
-        _hasMoved = true;
-        objects.Begin();
-        game.MoveObjects(world, objects);
-        objects.End();
-    }
-
-    /// <summary>Once per frame: how far it is into the next tick (<paramref name="alpha"/>).</summary>
-    public void ShowObjects(IGame game, World world, float alpha)
-    {
-        if (_presentation == null)
-            return;
-        // A new picture of a world that may stand still.
-        if (!_hasMoved)
-            MoveObjects(game, world);
-        _presentation.Objects.Alpha = alpha;
     }
 
     /// <summary>The view over the shoulder of the player: <paramref name="fly"/>'s direction from behind <paramref name="player"/>, in front of walls.</summary>

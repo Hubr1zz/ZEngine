@@ -1,0 +1,29 @@
+# Droplets thrown out of the pond by a drop of a storm: in the hit list of rain_water.particle. More and higher than on the
+# ground (splash_storm.particle).
+spawn = lifetime size cone brightness
+spawn.lifetime.min = 0.18
+spawn.lifetime.max = 0.55
+spawn.size.min = 0.003
+spawn.size.max = 0.009
+# 1-2.8 m/s: up to 40 cm high.
+spawn.cone.min = 1
+spawn.cone.max = 2.8
+spawn.cone.inner = 5
+spawn.cone.outer = 38
+spawn.brightness.min = 0.4
+spawn.brightness.max = 1.4
+
+update = gravity
+update.gravity.accel = 0 -9.81 0
+
+render = streak light fade
+render.streak.stretch = 0.022
+render.streak.min_px = 1.2
+render.streak.soft_depth = 0.01
+render.streak.reactive = 0.85
+render.light.row = atmosphere
+render.light.brightness = 0.55
+render.light.phase_g = 0.3
+render.light.ambient = 1.2
+render.fade.in = 0
+render.fade.out = 0.4

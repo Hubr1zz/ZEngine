@@ -10,8 +10,9 @@ namespace ZEngine.Runtime;
 
 /// <summary>
 /// Where a run's component types, prefabs and other content come from: every engine module that has components, the
-/// current game's own, and the content folders: the game's asset folder (<see cref="IGame.AssetRoot"/>) first, then what
-/// the shell adds (the development shell: its test content). Loads <c>.scene</c> files.
+/// current game's own, and the content folders: the game's asset folder (<see cref="IGame.AssetRoot"/>) first, then the
+/// shared ones it declares (<see cref="IGame.SharedContent"/>), then what the shell adds (the development shell: its test
+/// content). Loads <c>.scene</c> files.
 /// </summary>
 public sealed class SceneHost
 {
@@ -22,7 +23,8 @@ public sealed class SceneHost
     public SceneHost(IGame game, string? root, IReadOnlyList<string>? extraContent = null)
     {
         AssetRoot = root ?? Environment.CurrentDirectory;
-        ContentFolders = [Path.Combine(AssetRoot, game.AssetRoot), .. (extraContent ?? []).Select(folder => Path.Combine(AssetRoot, folder))];
+        GameFolders = [game.AssetRoot, .. game.SharedContent];
+        ContentFolders = [.. GameFolders.Concat(extraContent ?? []).Distinct(StringComparer.OrdinalIgnoreCase).Select(folder => Path.Combine(AssetRoot, folder))];
         CoreComponents.Register(Registry);
         AudioComponents.Register(Registry);
         RenderComponents.Register(Registry);
@@ -40,6 +42,9 @@ public sealed class SceneHost
 
     /// <summary>The folders prefabs, sounds and the mix are looked for in, the game's own first.</summary>
     public IReadOnlyList<string> ContentFolders { get; }
+
+    /// <summary>The folders the game's content may name files in, relative to the content root: its own, then the shared ones it declares.</summary>
+    public IReadOnlyList<string> GameFolders { get; }
 
     public ComponentRegistry Registry { get; } = new();
 

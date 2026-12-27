@@ -21,6 +21,9 @@ public static partial class GltfLoader
 {
     public static Scene Load(string path, TextWriter log)
     {
+        Span<byte> start = stackalloc byte[32];
+        using (var file = File.OpenRead(path))
+            RejectLfsPointer(path, start[..file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)]);
         var model = ModelRoot.Load(path);
         var scene = new Scene(System.IO.Path.GetFileNameWithoutExtension(path)) { SourcePath = System.IO.Path.GetFullPath(path), SourceHash = ComputeSourceHash(path) };
         var context = new LoadContext(scene, log);
@@ -71,6 +74,28 @@ public static partial class GltfLoader
                 hash.AppendData(File.ReadAllBytes(file));
         }
         return hash.GetHashAndReset();
+    }
+
+    /// <summary>The external buffers and images a .glb/.gltf file names, as paths relative to its folder; data: URIs left out.</summary>
+    public static IReadOnlyList<string> ExternalFiles(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        RejectLfsPointer(path, bytes);
+        try
+        {
+            return [.. ExternalUris(JsonChunk(bytes)).Select(Uri.UnescapeDataString)];
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            throw new FormatException($"{path}: not a glTF file ({e.Message})", e);
+        }
+    }
+
+    /// <summary>A checkout without the Git LFS files has a short pointer text in place of each model; says so instead of a parse error.</summary>
+    private static void RejectLfsPointer(string path, ReadOnlySpan<byte> start)
+    {
+        if (start.StartsWith("version https://git-lfs"u8))
+            throw new FormatException($"{path}: this is a Git LFS pointer, not the model itself; run 'git lfs pull' in the checkout");
     }
 
     /// <summary>The JSON of a glTF file: chunk 0 of a .glb, else the whole file without a UTF-8 byte order mark.</summary>

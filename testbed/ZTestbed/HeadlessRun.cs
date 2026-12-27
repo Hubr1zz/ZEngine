@@ -144,6 +144,8 @@ internal static class HeadlessRun
             WriteStats(json, "gpu_ssao_ms", Stats.Of(result.SsaoGpuMs!, options.Bench));
             WriteStats(json, "gpu_contact_shadow_ms", Stats.Of(result.ContactGpuMs!, options.Bench));
             WriteStats(json, "gpu_particle_ms", Stats.Of(result.ParticleGpuMs!, options.Bench));
+            WriteStats(json, "gpu_particle_sim_ms", Stats.Of(result.ParticleSimGpuMs!, options.Bench));
+            WriteStats(json, "gpu_particle_draw_ms", Stats.Of(result.ParticleDrawGpuMs!, options.Bench));
             WriteStats(json, "gpu_ui_ms", Stats.Of(result.UiGpuMs!, options.Bench));
             WriteStats(json, "gpu_present_ms", Stats.Of(result.PresentGpuMs!, options.Bench));
             WriteStats(json, "gpu_decal_ms", Stats.Of(result.DecalGpuMs!, options.Bench));
@@ -152,6 +154,21 @@ internal static class HeadlessRun
             json.WriteNumber("gpu_froxel_converge_ms", Math.Round(ConvergeMs(result.FroxelGpuMs!, result.FroxelConverged!), 4));
             for (var k = 0; k < result.PassGpuMs?.Length; k++)
                 WriteStats(json, $"gpu_pass_{result.PassNames![k]}_ms", Stats.Of(result.PassGpuMs[k], options.Bench));
+            for (var k = 0; k < result.ReflectionGpuMs.Length; k++)
+                WriteStats(json, $"gpu_reflection_{result.ReflectionNames![k]}_ms", Stats.Of(result.ReflectionGpuMs[k], options.Bench));
+            if (result.ReflectionGpuMs.Length > 0)
+            {
+                WriteStats(json, "gpu_reflection_ms", Stats.Of(Sum(result.ReflectionGpuMs), options.Bench));
+                json.WriteStartArray("reflection_mesh_levels");
+                foreach (var level in result.ReflectionLevels)
+                {
+                    json.WriteStartObject();
+                    json.WriteNumber("draws", level.Draws);
+                    json.WriteNumber("triangles", level.Triangles);
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
+            }
             for (var k = 0; k < result.SpanGpuMs?.Length; k++)
                 WriteStats(json, $"gpu_s5_{result.SpanNames![k]}_ms", Stats.Of(result.SpanGpuMs[k], options.Bench));
             if (result.DrawCounts != null)
@@ -221,11 +238,14 @@ internal static class HeadlessRun
         return froxel[index];
     }
 
-    private static double[] Sum(double[] a, double[] b, double[] c)
+    private static double[] Sum(params double[][] parts)
     {
-        var sum = new double[a.Length];
-        for (var i = 0; i < a.Length; i++)
-            sum[i] = a[i] + b[i] + c[i];
+        var sum = new double[parts[0].Length];
+        foreach (var part in parts)
+        {
+            for (var i = 0; i < sum.Length; i++)
+                sum[i] += part[i];
+        }
         return sum;
     }
 

@@ -435,6 +435,9 @@ public sealed class StreamCache
             writer.Write(material.AlphaCutoff);
             writer.Write(material.Wrap);
             writer.Write(material.Wind);
+            writer.Write(material.Transmission);
+            writer.Write(material.TransmissionRow);
+            writer.Write(material.TransmissionDepth);
         }
     }
 
@@ -443,7 +446,12 @@ public sealed class StreamCache
         var (foliageAtlas, decalAtlas, hasGates) = (reader.ReadString(), reader.ReadString(), reader.ReadBoolean());
         var materials = new DressingMaterial[reader.ReadInt32()];
         for (var i = 0; i < materials.Length; i++)
-            materials[i] = new DressingMaterial(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadSingle(), Read<Vector3>(reader), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+            materials[i] = new DressingMaterial(reader.ReadString(), reader.ReadString(), reader.ReadString(), reader.ReadSingle(), Read<Vector3>(reader), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle())
+            {
+                Transmission = reader.ReadSingle(),
+                TransmissionRow = reader.ReadString(),
+                TransmissionDepth = reader.ReadSingle(),
+            };
         return new RegionDressing(foliageAtlas, decalAtlas, materials, hasGates);
     }
 

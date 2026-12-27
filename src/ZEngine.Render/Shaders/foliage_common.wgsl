@@ -1,6 +1,18 @@
 // Dressing foliage helpers shared by geometry_foliage.wgsl and shadow_foliage.wgsl (prepended after common.wgsl).
 // Vertex color of a foliage card: r = sway weight (0 at the anchor), g = phase 0..1, b = luminance multiplier x 0.5.
 
+// Side of a card or blade that the camera sees: its true direction, not the bent shading normal, which says nothing about where
+// a light behind it is. For gbuffer.material (brush_axis_pack) of materials with transmission. Call it outside of branches.
+fn foliage_side(world: vec3f) -> vec3f {
+    let to_eye = frame.camera_pos - world;
+    let n = cross(dpdx(world), dpdy(world));
+    let size = length(n);
+    if (size < 1e-12) {
+        return normalize(to_eye);
+    }
+    return n * (select(-1.0, 1.0, dot(n, to_eye) >= 0.0) / size);
+}
+
 // Wind offset of a foliage vertex at time t: a main sway along wind.xy (world x, z) with a slower gust envelope and a
 // smaller cross-wind wobble; amplitude wind.z x material wind x sway weight. Deterministic in t (frame counter).
 fn foliage_wind(world: vec3f, weight: f32, phase: f32, strength: f32, t: f32) -> vec3f {
