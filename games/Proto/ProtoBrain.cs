@@ -67,7 +67,7 @@ public sealed partial class ProtoBrain : ICreatureDriver, IWorldModule
         foreach (var agent in setup.Agents)
         {
             var chaser = new ChaseAgent(field.HandleAt(agent.Creature), agent.Chase >= 0 ? field.HandleAt(agent.Chase) : Handle.None, agent.Goal);
-            chaser.Resolve(field.Nav!.Graph, !field.IsStreamed);
+            chaser.Resolve(field.Nav!, field.Creatures[agent.Creature].PlanIndex, field.HasTerrain);
             agents.Add(chaser);
         }
         var brain = new ProtoBrain(field) { _behaviors = [.. setup.Behaviors], _intents = intents.MoveToImmutable(), Agents = agents.MoveToImmutable() };

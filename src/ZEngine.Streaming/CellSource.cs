@@ -52,6 +52,8 @@ public sealed class CellSource : ICellSource, IDisposable
 
     public bool Contains(CellId cell) => _content.SolidCells.ContainsKey(cell);
 
+    public IEnumerable<CellId> All => _content.SolidCells.Keys;
+
     public void Request(CellId cell)
     {
         var handle = _cells.Acquire(cell, out var created);

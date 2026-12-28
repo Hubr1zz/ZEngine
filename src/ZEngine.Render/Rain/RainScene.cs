@@ -29,10 +29,24 @@ public static class RainScene
     public const float FallHeight = 8f;
     /// <summary>Drip emitters of a streamed world, shared out among the eaves near the camera.</summary>
     public const int WorldDrips = RainMap.MaxEaves;
-    /// <summary>Half extents (m) of the falling rain box of a streamed world and of rain.fall_follow; high, because a drop lives for some 12 m of fall.</summary>
+    /// <summary>Half extents (m) of each of the two falling rain boxes of a streamed world and of rain.fall_follow; high, because a drop lives for some 12 m of fall.</summary>
     public static readonly Vector3 WorldFallExtent = new(16f, 8f, 16f);
     /// <summary>Middle of that box from the camera.</summary>
     public static readonly Vector3 WorldFallOffset = new(0f, 2f, 0f);
+    /// <summary>
+    /// A second box of the same size ahead of the camera (<see cref="WorldFallCenter"/>): the rain reaches twice as far where
+    /// one looks, and the box around the camera still rains on every side, so that turning never looks into dry air.
+    /// </summary>
+    public const string FallAheadName = "rain_fall_ahead";
+    /// <summary>The drops that rain.storm adds to those of <see cref="FallAheadName"/>.</summary>
+    public const string StormAheadName = "rain_storm_ahead";
+    /// <summary>How far the middle of the box ahead lies from the camera, along the ground (m): it begins at the camera.</summary>
+    public const float WorldFallAhead = 16f;
+    /// <summary>The part of rain.fall_rate that falls in the box around the camera; the rest falls in the box ahead. Where the two overlap, in the 16 m before the camera, the rain is as dense as one box with all of it.</summary>
+    public const float WorldFallAroundShare = 0.5f;
+
+    /// <summary>Middle of the box of falling rain ahead of a camera; its pitch does not move it.</summary>
+    public static Vector3 WorldFallCenter(in CameraPose camera) => camera.Position + WorldFallOffset + MathUtil.ForwardFromYawPitch(camera.Yaw, 0f) * WorldFallAhead;
 
     public static void ApplyIfPresent(Scene scene, ParamFile file, string paramsDirectory, TextWriter log)
     {
@@ -83,7 +97,7 @@ public static class RainScene
             EnsureType(types, settings.DripType, typesDirectory);
         }
         if (settings.FallType.Length > 0 && settings.FallRate > 0f && settings.FallFollow)
-            AddFall(emitters, types, FollowingFall(settings), settings, typesDirectory);
+            AddFollowingFall(emitters, types, settings, typesDirectory);
         else if (settings.FallType.Length > 0 && settings.FallRate > 0f)
         {
             var top = map.Heights.Where(h => h > RainMap.Empty).DefaultIfEmpty(0f).Max() + FallHeight;
@@ -91,7 +105,7 @@ public static class RainScene
             var center = map.Origin + half;
             // Spawned up-wind by the tilt (projection plane coordinates back to world at that height), so drops land over the map.
             var fall = new ParticleEmitter(FallName, settings.FallType, EmitterShape.Box, new Vector3(center.X - top * map.Tilt.X, top, center.Y - top * map.Tilt.Y), new Vector3(half.X, 0.5f, half.Y), settings.FallRate, 1f) { HitBlocks = RainSettings.MaxSplash };
-            AddFall(emitters, types, fall, settings, typesDirectory);
+            AddFall(emitters, types, fall, StormName, settings, typesDirectory);
         }
         if (water != null && settings.Storm.Start < 1f && settings.StormWaterType.Length > 0 && settings.StormWaterRate > 0f)
         {
@@ -116,6 +130,8 @@ public static class RainScene
             return;
         }
         var settings = RainSettings.Read(file);
+        if (file.TryGetString("rain.fall_follow", out _) && !settings.FallFollow)
+            throw new FormatException("rain: rain.fall_follow = 0 (rain over all the rain map covers) is not there in a world, where the rain falls ahead of the camera: take the line out");
         var emitters = scene.Particles.Emitters.ToList();
         var types = new SortedDictionary<string, ParticleType>(scene.Particles.Types.ToDictionary(), StringComparer.Ordinal);
         if (settings.DripType.Length > 0 && settings.DripRate > 0f)
@@ -125,12 +141,17 @@ public static class RainScene
             EnsureType(types, settings.DripType, TypesDirectory(file, paramsDirectory));
         }
         if (settings.FallType.Length > 0 && settings.FallRate > 0f)
-            AddFall(emitters, types, FollowingFall(settings), settings, TypesDirectory(file, paramsDirectory));
+            AddFollowingFall(emitters, types, settings, TypesDirectory(file, paramsDirectory));
         scene.Particles = With(scene.Particles, emitters, types);
     }
 
-    /// <summary>The falling rain that <see cref="RainEmitters"/> keeps around the camera.</summary>
-    private static ParticleEmitter FollowingFall(RainSettings settings) => new(FallName, settings.FallType, EmitterShape.Box, WorldFallOffset, WorldFallExtent, settings.FallRate, 1f) { Floor = ParticleEmitter.RainMapFloor, HitBlocks = RainSettings.MaxSplash };
+    /// <summary>The falling rain that <see cref="RainEmitters"/> keeps around the camera and ahead of it: two boxes that share rain.fall_rate.</summary>
+    private static void AddFollowingFall(List<ParticleEmitter> emitters, SortedDictionary<string, ParticleType> types, RainSettings settings, string typesDirectory)
+    {
+        var around = new ParticleEmitter(FallName, settings.FallType, EmitterShape.Box, WorldFallOffset, WorldFallExtent, settings.FallRate * WorldFallAroundShare, 1f) { Floor = ParticleEmitter.RainMapFloor, HitBlocks = RainSettings.MaxSplash };
+        AddFall(emitters, types, around, StormName, settings, typesDirectory);
+        AddFall(emitters, types, around with { Name = FallAheadName, Rate = settings.FallRate - around.Rate }, StormAheadName, settings, typesDirectory);
+    }
 
     private static ParticleEmitter StormWater(string name, WaterPatch water, RainSettings settings, float times)
     {
@@ -155,14 +176,14 @@ public static class RainScene
     }
 
     /// <summary>The falling rain, then the drops a storm adds.</summary>
-    private static void AddFall(List<ParticleEmitter> emitters, SortedDictionary<string, ParticleType> types, ParticleEmitter fall, RainSettings settings, string typesDirectory)
+    private static void AddFall(List<ParticleEmitter> emitters, SortedDictionary<string, ParticleType> types, ParticleEmitter fall, string stormName, RainSettings settings, string typesDirectory)
     {
         emitters.Add(fall);
         EnsureType(types, fall.Type, typesDirectory);
         if (settings.Storm.Start >= 1f || settings.Storm.Drops <= 1f)
             return;
         var type = settings.StormType.Length > 0 ? settings.StormType : fall.Type;
-        emitters.Add(fall with { Name = StormName, Type = type, Rate = fall.Rate * (settings.Storm.Drops - 1f) });
+        emitters.Add(fall with { Name = stormName, Type = type, Rate = fall.Rate * (settings.Storm.Drops - 1f) });
         EnsureType(types, type, typesDirectory);
     }
 

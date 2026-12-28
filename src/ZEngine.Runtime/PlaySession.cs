@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Roslyn.Utilities;
 using ZEngine.Core;
 using ZEngine.Core.Scenes;
 using ZEngine.Platform;
@@ -19,7 +20,7 @@ public sealed record SavedFeedback(string Directory, FeedbackEntry Entry);
 /// screenshot, entry.feedback) on F9 or the toolbar button; the note typed in the feedback panel is written back with
 /// <see cref="WriteNote"/>. With a creature scene of the game (Proto: lizard or creatures) the world is that
 /// scene instead of the marker. Keyboard and gamepad reach the game through <see cref="PlayerInput"/> and
-/// <see cref="IGame.SampleInput"/>; C toggles the chase camera, and edits to the creature files and the game's other scene files hot reload into the running world (the
+/// <see cref="IGame.SampleInput"/>; the camera follows the player (<see cref="OrbitCamera"/>, C toggles the free camera), and edits to the creature files and the game's other scene files hot reload into the running world (the
 /// replay recorder restarts there so every clip runs with one set of params). While <see cref="Paused"/> (feedback panel
 /// open) no tick runs and nothing is recorded, so the pause is not in the replay, and the input context is the menu's.
 /// </summary>
@@ -49,8 +50,16 @@ public sealed class PlaySession
     // Every input since tick 0, for 重启并回放 (the feedback recorder only keeps the last seconds).
     private readonly List<InputFrame> _sessionInputs = [];
 #endif
-    private bool _chase = true;
-    private CameraPose? _chaseView;
+    private readonly OrbitCamera _orbit = new();
+    private readonly string? _cameraPath;
+    private readonly string? _look;
+    private ParamWatcher? _cameraWatcher;
+    private bool _follows = true;
+    private bool _isOrbitStarted;
+    // What the camera follows, at the last two ticks: the slot of the creature (0 for a player that is none, -1 for nobody) and its position.
+    private int _followed = -1;
+    private Vector3 _followedPrevious;
+    private Vector3 _followedCurrent;
     private string _commit = "unknown";
     private bool _commitDirty = true;
     private Vector3 _previous;
@@ -69,6 +78,13 @@ public sealed class PlaySession
             _tickRate = FixedTimestep.ReadTickRate(ParamFile.Load(paramsPath));
         _game = game;
         _input = new PlayerInput(game, root);
+        _look = game.LookControl;
+        // Fails here, by name, when the game names an action it did not declare.
+        if (_look != null)
+            _input.Actions.Axis2D(_look);
+        if (root != null)
+            _cameraPath = Path.Combine(root, game.AssetRoot, OrbitCameraParams.FileName);
+        PollCameraParams();
         _creatures = creatures;
         _world = creatures?.CreateWorld(options.Seed, _tickRate) ?? CreateWorld(game, text, worldFile, options.Seed, _tickRate, root);
         ContentPaths.LoadRates(_world, root, game);
@@ -84,12 +100,13 @@ public sealed class PlaySession
         _stepper = new FrameStepper(_tickRate);
         _previous = PlayerPosition();
         _current = _previous;
+        TrackFollowed();
         ResolveGit();
         if (creatures != null)
         {
             _creatureWatchers = [.. creatures.PlanFiles.Select(path => new ParamWatcher(path, Console.Out))];
             _gameWatchers = [.. creatures.GameFiles.Select(file => new ParamWatcher(file.FullPath, Console.Out))];
-            Console.WriteLine($"play: {game.Name}, seed {options.Seed}, {_tickRate} Hz; {game.InputMap ?? "no input map"} steers {(game.PlayerCreature(_world) is { } steered ? $"creature {steered}" : "nothing (no creature is the player)")} (camera-relative), C toggles the chase camera, F9 saves feedback");
+            Console.WriteLine($"play: {game.Name}, seed {options.Seed}, {_tickRate} Hz; {game.InputMap ?? "no input map"} steers {(game.PlayerCreature(_world) is { } steered ? $"creature {steered}" : "nothing (no creature is the player)")} (camera-relative), the right mouse button or the look stick turns the camera, C toggles the free camera, F9 saves feedback");
             return;
         }
         if (scene != null)
@@ -160,27 +177,89 @@ public sealed class PlaySession
             renderer.SetInstanceTransform(MarkerIndex, MarkerTransform);
     }
 
-    /// <summary>The camera to render with: the chase camera in creature mode or behind the player of a streamed world (C toggles it), else <paramref name="fly"/>. It holds still while paused.</summary>
+    /// <summary>
+    /// The camera to render with: the third-person camera (<see cref="OrbitCamera"/>) while there is a player to follow (the
+    /// player's creature, or the player of a streamed world), else <paramref name="fly"/>; C switches between the two. It
+    /// holds still while paused.
+    /// </summary>
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public CameraPose ViewPose(CameraPose fly, double deltaSeconds)
     {
-        _chaseView = null;
-        if (!_chase)
+        if (!IsFollowing)
             return fly;
-        // The person turns the view themselves; nobody to follow when the creatures walk alone.
-        if (_stream != null)
-            return _game.Player(_world) == null ? fly : StreamSession.Follow(_world, Vector3.Lerp(_previous, _current, (float)_stepper.Alpha), fly, _creatures != null);
-        if (_creatures == null || _game.PlayerCreature(_world) is not { } player)
-            return fly;
-        _chaseView = _creatures.Chase(_world, player.Index, Paused ? 0f : (float)deltaSeconds);
-        return _chaseView.Value;
+        StartOrbit(fly);
+        var target = Vector3.Lerp(_followedPrevious, _followedCurrent, (float)_stepper.Alpha);
+        return _orbit.Follow(target, Paused ? 0f : (float)deltaSeconds, Solids());
     }
 
-    // Movement is relative to the camera the player sees: the chase camera while it is on.
-    private CameraPose InputCamera(CameraPose fly)
+    /// <summary>The third-person camera is the one shown: it is switched on (C) and there is a player to follow.</summary>
+    public bool IsFollowing => _follows && _followed >= 0;
+
+    // Behind the creature, or along the free camera for a player that has no heading.
+    private void StartOrbit(CameraPose fly)
     {
-        if (!_chase || _chaseView is not { } view)
-            return fly;
-        return view;
+        if (_isOrbitStarted)
+            return;
+        _isOrbitStarted = true;
+        var yaw = fly.Yaw;
+        if (_creatures != null && _world.Get<CreatureField>() is { } field && field.Creatures[_followed] is { } creature)
+            yaw = OrbitCamera.YawAlong(creature.Frame.Forward);
+        _orbit.Reset(yaw);
+    }
+
+    // What the camera must not pass through: the terrain of a scene, or the solids of a streamed world.
+    private ISurfaceQuery? Solids()
+    {
+        if (_world.Get<CreatureField>() is { } field)
+            return field.Surface;
+        return _world.Get<WorldStream>();
+    }
+
+    // Call when the world has changed (a tick): where the followed one was and is. A new one is followed from where it is.
+    private void TrackFollowed()
+    {
+        var before = _followed;
+        _followedPrevious = _followedCurrent;
+        _followed = -1;
+        if (_creatures != null)
+        {
+            if (_game.PlayerCreature(_world) is not { } player)
+                return;
+            _followed = player.Index;
+            _followedCurrent = _world.Get<CreatureField>()!.PositionOf(player.Index);
+        }
+        else if (_stream != null && _game.Player(_world) is { } point)
+        {
+            _followed = 0;
+            _followedCurrent = point;
+        }
+        if (_followed == before || _followed < 0)
+            return;
+        _followedPrevious = _followedCurrent;
+        _orbit.Jump();
+    }
+
+    // The game's camera.params: picked up when it appears and whenever it changes; a broken edit keeps the previous numbers.
+    private void PollCameraParams()
+    {
+        if (_cameraPath == null)
+            return;
+        if (_cameraWatcher == null)
+        {
+            if (!File.Exists(_cameraPath))
+                return;
+            _cameraWatcher = new ParamWatcher(_cameraPath, Console.Out);
+        }
+        else if (!_cameraWatcher.Poll())
+            return;
+        try
+        {
+            _orbit.Params = OrbitCameraParams.Read(_cameraWatcher.Current, _cameraPath);
+        }
+        catch (FormatException e)
+        {
+            Console.Error.WriteLine($"camera params error: {e.Message} (keeping the previous values)");
+        }
     }
 
     /// <summary>
@@ -225,11 +304,20 @@ public sealed class PlaySession
     /// <summary>Samples this frame's input once and runs the ticks the elapsed time covers.</summary>
     public void Update(Input input, CameraPose camera, double deltaSeconds)
     {
-        _input.ViewYaw = InputCamera(camera).Yaw;
+        PollCameraParams();
         _input.Update(input, deltaSeconds);
+        // Movement is relative to the camera the player sees.
+        _input.ViewYaw = camera.Yaw;
+        if (IsFollowing)
+        {
+            StartOrbit(camera);
+            if (!Paused)
+                _orbit.Turn(new Vector2(input.MouseDeltaX, input.MouseDeltaY) * _input.Actions.MouseGain, _look == null ? Vector2.Zero : _input.Actions.Axis2D(_look), (float)deltaSeconds);
+            _input.ViewYaw = _orbit.Yaw;
+        }
         var frame = SampleFrame();
         if (input.WasPressed(Key.C))
-            _chase = !_chase;
+            _follows = !_follows;
         for (var plan = 0; plan < _creatureWatchers.Length; plan++)
         {
             if (_creatureWatchers[plan].Poll() && _creatures!.Reload(plan, _creatureWatchers[plan].Current, _world))
@@ -280,6 +368,7 @@ public sealed class PlaySession
         _creatures?.AfterTick(_world);
         Presentation.AfterTick(_world);
         _current = PlayerPosition();
+        TrackFollowed();
     }
 
 #if DEBUG
@@ -311,6 +400,8 @@ public sealed class PlaySession
         DayHour = null;
         _current = PlayerPosition();
         _previous = _current;
+        TrackFollowed();
+        _followedPrevious = _followedCurrent;
     }
 #endif
 
@@ -394,7 +485,7 @@ public sealed class PlaySession
         return game.CreateSceneWorld(text, worldFile, seed, tickRate, path => ParamFile.Load(ContentPaths.Resolve(path, root) ?? throw new FileNotFoundException($"scene file not found: {path}")));
     }
 
-    private Replay InScene(Replay replay) => _scene is { } scene ? replay.InScene(scene) : replay;
+    private Replay InScene(Replay replay) => _scene is { } scene ? replay.InScene(scene, _stream != null) : replay;
 
     private static string WriteScreenshot(string directory, Readback? readback)
     {

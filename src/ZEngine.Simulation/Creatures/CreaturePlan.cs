@@ -101,8 +101,11 @@ public sealed record CreaturePlan
     public float ProbeDepth { get; init; }
 
     // nav (S8): what the creature may walk on and what it costs, per surface class and per link kind
-    /// <summary>Free space the body needs above a surface, meters.</summary>
-    public float NavClearance { get; init; }
+    /// <summary>Radius of the ball the body needs to pass, meters: it takes no way through a gap narrower or lower than twice this.</summary>
+    public float NavRadius { get; init; }
+
+    /// <summary>Navigation grid it finds its way on: <see cref="Simulation.NavGrid.MainName"/>, or the name of one of the scene's <c>navigation_grid</c> components.</summary>
+    public string NavGrid { get; init; } = Simulation.NavGrid.MainName;
 
     /// <summary>Highest fall it takes as a drop link, meters.</summary>
     public float NavMaxDrop { get; init; }
@@ -155,7 +158,7 @@ public sealed record CreaturePlan
         new("gait.reach_limit", p => p.ReachLimit, (p, v) => p with { ReachLimit = v }),
         new("gait.probe_height", p => p.ProbeHeight, (p, v) => p with { ProbeHeight = v }),
         new("gait.probe_depth", p => p.ProbeDepth, (p, v) => p with { ProbeDepth = v }),
-        new("nav.clearance", p => p.NavClearance, (p, v) => p with { NavClearance = v }),
+        new("nav.radius", p => p.NavRadius, (p, v) => p with { NavRadius = v }),
         new("nav.max_drop", p => p.NavMaxDrop, (p, v) => p with { NavMaxDrop = v }),
         new("nav.lookahead", p => p.NavLookahead, (p, v) => p with { NavLookahead = v }),
         new("nav.require_return", p => p.NavRequireReturn ? 1 : 0, (p, v) => p with { NavRequireReturn = v != 0f }, true),
@@ -246,7 +249,7 @@ public sealed record CreaturePlan
                 _ => throw new FormatException($"key '{reader.Prefix}{prefix}{_useKeys[i]}' must be allowed, unwanted or forbidden"),
             };
         }
-        plan = plan with { Chunks = chunks.MoveToImmutable(), Constraints = constraints.MoveToImmutable(), LimbPairs = pairs.MoveToImmutable(), Gait = gait, NavSurfaceUse = [.. uses[..3]], NavLinkUse = [.. uses[3..]] };
+        plan = plan with { Chunks = chunks.MoveToImmutable(), Constraints = constraints.MoveToImmutable(), LimbPairs = pairs.MoveToImmutable(), Gait = gait, NavSurfaceUse = [.. uses[..3]], NavLinkUse = [.. uses[3..]], NavGrid = reader.GetString(prefix + "nav.grid") };
         plan.Validate(reader.Prefix + prefix);
         return plan;
 
@@ -296,6 +299,7 @@ public sealed record CreaturePlan
             writer.Set(key + "lower", pair.Lower);
             writer.Set(key + "phase", pair.Phase);
         }
+        writer.Set(prefix + "nav.grid", NavGrid);
         writer.Set(prefix + "gait.rule", Gait.ToString().ToLowerInvariant());
         for (var i = 0; i < _useKeys.Length; i++)
             writer.Set(prefix + _useKeys[i], (i < 3 ? NavSurfaceUse[i] : NavLinkUse[i - 3]).ToString().ToLowerInvariant());
@@ -355,7 +359,9 @@ public sealed record CreaturePlan
             throw new FormatException($"{prefix}nav: three surface terms and three link terms");
         if (NavSurfaceCost.Any(cost => cost is not (>= 0.01f and <= 1000f)) || NavLinkCost.Any(cost => cost is not (>= 0f and <= 1000f)))
             throw new FormatException($"{prefix}nav: surface costs must be 0.01..1000 per meter, link costs 0..1000 meters");
-        if (NavClearance is not (>= 0f and <= 100f) || NavMaxDrop is not (>= 0f and <= 1000f) || NavLookahead is not (>= 0f and <= 100f))
-            throw new FormatException($"{prefix}nav: clearance and lookahead must be 0..100, max_drop 0..1000");
+        if (!NavGridParams.IsValidName(NavGrid))
+            throw new FormatException($"{prefix}nav.grid must be 1..32 lowercase letters, digits or '_'");
+        if (NavRadius is not (>= 0f and <= 100f) || NavMaxDrop is not (>= 0f and <= 1000f) || NavLookahead is not (>= 0f and <= 100f))
+            throw new FormatException($"{prefix}nav: radius and lookahead must be 0..100, max_drop 0..1000");
     }
 }

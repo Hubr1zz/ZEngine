@@ -21,6 +21,17 @@ public interface IAudioBackend : IDisposable
     /// <summary>Decodes a whole sound file (wav, flac, mp3). Throws <see cref="FormatException"/> when it cannot.</summary>
     SampleHandle DecodeSample(ReadOnlySpan<byte> file);
 
+    /// <summary>Keeps a sound file as it is and decodes it while it plays: long music would take too much memory decoded. Throws as <see cref="DecodeSample"/>.</summary>
+    SampleHandle StreamSample(ReadOnlySpan<byte> file);
+
+    /// <summary>Length of a sample in its own frames; 0 when the backend does not know.</summary>
+    long LengthOf(SampleHandle sample);
+
+    /// <summary>Frames mixed so far, <see cref="MixRate"/> a second: the clock of <see cref="VoiceSettings.StartTime"/>.</summary>
+    long Time { get; }
+
+    int MixRate { get; }
+
     /// <summary>Releases the sample; voices already playing it finish normally.</summary>
     void ReleaseSample(SampleHandle sample);
 
@@ -28,6 +39,9 @@ public interface IAudioBackend : IDisposable
     VoiceHandle Play(SampleHandle sample, in VoiceSettings settings, in VoicePlacement placement);
 
     void Place(VoiceHandle voice, in VoicePlacement placement);
+
+    /// <summary>Changes the volume of a playing voice; the backend glides there within some milliseconds.</summary>
+    void SetVolume(VoiceHandle voice, float volume);
 
     /// <summary>Fades the voice out; it still has to be freed once <see cref="IsFinished"/>.</summary>
     void Stop(VoiceHandle voice, int fadeMilliseconds);
@@ -46,6 +60,9 @@ public interface IAudioBackend : IDisposable
     /// <summary>A paused bus keeps its voices where they are; reverb and echo tails ring out.</summary>
     void SetBusPaused(AudioBus bus, bool paused);
 
+    /// <summary>What voices blocked by walls sound like (<see cref="VoicePlacement.Occlusion"/>).</summary>
+    void SetOcclusion(in OcclusionSettings occlusion);
+
     /// <summary>The backend glides to the new values, so this may jump without a click.</summary>
     void SetReverb(in ReverbSettings reverb);
 
@@ -55,7 +72,7 @@ public interface IAudioBackend : IDisposable
 
 /// <summary>
 /// Distance to the nearest surface along a ray, answered by the host from the collision geometry. Used to size automatic
-/// echo zones; occlusion will use the same query.
+/// echo zones, to tell what stands between a sound and the listener, and whether there is a roof above.
 /// </summary>
 public interface IAudioRaycast
 {

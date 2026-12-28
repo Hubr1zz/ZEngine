@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using ZEngine.Core;
 using ZEngine.Core.Scenes;
 using ZEngine.Render;
@@ -50,6 +51,37 @@ public sealed class WorldContent
     /// <summary>All parts, by region, then cell.</summary>
     public IReadOnlyList<PartInfo> Parts { get; }
 
+    /// <summary>
+    /// Where the probes of a region go: its box as it is written. A region nobody wrote (<see cref="WorldFile.IsRegionImplied"/>)
+    /// has the part of its box with something to light: a glowing backdrop far outside a room (sky panels) widens that box,
+    /// and probes in all the air between would be more than one bake holds; a scene loaded whole leaves them out too.
+    /// </summary>
+    public (Vector3 Min, Vector3 Max) LitBox(int region)
+    {
+        var box = Regions[region].Region;
+        if (!File.IsRegionImplied || Regions[region].Index.Lit is not { } lit)
+            return (box.Min, box.Max);
+        var (min, max) = (Vector3.Max(box.Min, lit.Min), Vector3.Min(box.Max, lit.Max));
+        if (min.X > max.X || min.Y > max.Y || min.Z > max.Z)
+            return (box.Min, box.Max);
+        return (min, max);
+    }
+
+    /// <summary>All of <see cref="LitBox"/> together: what the windows that follow the camera are there for.</summary>
+    public (Vector3 Min, Vector3 Max) LitBounds() => (Enumerable.Range(0, Regions.Count).Select(region => LitBox(region).Min).Aggregate(Vector3.Min), Enumerable.Range(0, Regions.Count).Select(region => LitBox(region).Max).Aggregate(Vector3.Max));
+
+    /// <summary>The directional lights: those the models of the regions bring, then those of the light components, as in a scene loaded whole. They belong to the whole world, whichever region file they are written in.</summary>
+    /// <remarks>A world without any light at all gets the default one, as a scene does (<see cref="Render.Scene.EnsureLight"/>).</remarks>
+    /// <param name="edited">The scene text as it is now, when it was edited since the world was opened (hot reload); the models and cells are as opened.</param>
+    public Light[] Suns(ComposedScene? edited = null)
+    {
+        var written = SceneLoader.ReadLights(edited ?? Scene).ToArray();
+        Light[] suns = [.. Regions.SelectMany(region => region.Index.ModelSuns), .. written.Where(light => light.Type == LightType.Directional)];
+        if (suns.Length == 0 && written.Length == 0 && Parts.All(part => part.Lights == 0))
+            return [Render.Scene.DefaultLight];
+        return suns;
+    }
+
     /// <summary>The rain map; null when it was opened without rain.</summary>
     public WorldRain? Rain { get; }
 
@@ -77,7 +109,7 @@ public sealed class WorldContent
             log.WriteLine($"world: warning: {misplaced.Entity.Id} ({misplaced.Entity.Source.File.Path}) stands in {misplaced.Owner.Id}");
         WorldObjects.Check(scene);
         WarnAbout<MoverComponent>(scene, "movers", log);
-        WarnAbout<TerrainComponent>(scene, "terrain (use a box with a collider)", log);
+        WarnAboutBlocks(scene, map, log);
         var name = Path.GetFileNameWithoutExtension(file.Path);
         var cache = new StreamCache(Path.Combine(cacheRoot, $"{name}-{Fnv1a64.Hash(Path.GetFullPath(file.Path).ToUpperInvariant()):x16}"));
         var models = new ModelHashes(assetRoot);
@@ -97,7 +129,7 @@ public sealed class WorldContent
             if (index == null)
             {
                 logs[i] = new StringWriter(CultureInfo.InvariantCulture);
-                loaded = SceneLoader.Load(part, assetRoot, logs[i]!);
+                loaded = LoadRegion(part, assetRoot, logs[i]!);
                 var dressing = dressings[i] is { } source ? DressingFile.Read(System.IO.File.ReadAllText(source), source) : null;
                 var (fresh, data) = RegionBuilder.Build(part, loaded, dressing, assetRoot, region.FarOnly, cell, cache, logs[i]!);
                 cache.SaveRegion(path, fresh, data);
@@ -110,7 +142,7 @@ public sealed class WorldContent
                 if (known == null)
                 {
                     logs[i] ??= new StringWriter(CultureInfo.InvariantCulture);
-                    cache.SaveHeights(heightsPath, RainHeights.Build(loaded ?? SceneLoader.Load(part, assetRoot, logs[i]!), rain));
+                    cache.SaveHeights(heightsPath, RainHeights.Build(loaded ?? LoadRegion(part, assetRoot, logs[i]!), rain));
                     known = cache.TryLoadHeights(heightsPath) ?? throw new IOException($"derived heights of {region.Id} cannot be read back from {heightsPath}");
                 }
                 heights[i] = known;
@@ -166,6 +198,26 @@ public sealed class WorldContent
     }
 
     // What the renderer computes from a whole scene at once has no streamed form yet; it must not vanish without a word.
+    // What a region is derived from: its models and boxes, and the ground of its terrain.
+    private static Scene LoadRegion(ComposedScene part, string assetRoot, TextWriter log)
+    {
+        var loaded = SceneLoader.Load(part, assetRoot, log);
+        TerrainView.Add(loaded, part);
+        return loaded;
+    }
+
+    // The creatures stand on every block of the world, but a region draws the terrain of its own file with the blocks of that file.
+    private static void WarnAboutBlocks(ComposedScene scene, RegionMap map, TextWriter log)
+    {
+        foreach (var region in map.Regions)
+        {
+            var part = scene.Of(region.File);
+            var count = part.Each<TerrainBlockComponent>().Count();
+            if (count > 0 && !part.Each<TerrainComponent>().Any())
+                log.WriteLine($"world: warning: {region.File.Path}: {count} terrain block(s) without the terrain in the same file: solid, but not drawn");
+        }
+    }
+
     private static void WarnAbout<T>(ComposedScene scene, string what, TextWriter log)
         where T : struct
     {

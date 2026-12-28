@@ -97,6 +97,20 @@ public record struct NavigationComponent()
     public int BudgetBackground = 100;
 }
 
+/// <summary>Another grid for surface navigation, with voxels of its own, for bodies too big for the main one. See <see cref="NavGridParams"/>.</summary>
+[Component("navigation_grid", Hint = "寻路的另一档网格：给体型大的生物用的粗体素；生物文件用 creature.nav.grid 选")]
+public record struct NavigationGridComponent()
+{
+    [Field("name", Hint = "档名，小写字母、数字和下划线；main 是 navigation 组件那一档，不能用")]
+    public string Name = "big";
+
+    [Field("cell", Unit = "m", Min = 0.02, Max = 4, Hint = "体素边长；这一档能分辨的最大身体半径是它的 4 倍")]
+    public float Cell = 0.5f;
+
+    [Field("portal", Min = 1, Max = 128, Hint = "区块边界上每多少个体素共用一个出入口")]
+    public int Portal = 4;
+}
+
 /// <summary>A node of the graph creatures in abstract form travel on, at the entity. See <see cref="OffscreenGraph"/>.</summary>
 [Component("offscreen_node", Hint = "镜头外的生物走的节点（路点、巢穴等），同一区域内的节点互相连通")]
 public record struct OffscreenNodeComponent()

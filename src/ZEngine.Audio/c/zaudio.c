@@ -4,7 +4,7 @@
  * (reverb + echo). Everything that runs on the audio thread is in here, so no managed code (and no garbage
  * collection pause) can reach it. Built by tools/build-audio.ps1; miniaudio.h is fetched there (pinned version and hash).
  *
- * Graph:  voice -> bus group (music, ambient, effects, interface)
+ * Graph:  voice (placed in space: -> muffle) -> bus group (music, ambient, effects, interface)
  *         music, interface ------------------> output
  *         ambient, effects -> room (dry + reverb + echo) -> output
  */
@@ -30,7 +30,7 @@
 #endif
 
 /* Must equal Native.AbiVersion in Miniaudio/Native.cs; raise both on any change to a signature or struct below. */
-#define ZA_ABI_VERSION 1
+#define ZA_ABI_VERSION 2
 
 #define ZA_CHANNELS 2
 #define ZA_BUSES 4 /* order of the managed enum AudioBus */
@@ -309,12 +309,109 @@ static ma_result za_room_init(ma_engine* engine, za_room* room)
     return ma_node_attach_output_bus(&room->base, 0, ma_engine_get_endpoint(engine), 0);
 }
 
+/* ---- muffle: what stands between a voice and the listener ----------------------------------------------------------- */
+
+/* What a fully blocked voice keeps, one for the whole mix. */
+typedef struct
+{
+    ma_atomic_float cutoff; /* Hz */
+    ma_atomic_float volume;
+} za_muffle_settings;
+
+/* Two one-pole low-passes and a gain, per voice. A free voice passes through untouched, bit for bit. */
+typedef struct
+{
+    ma_node_base base;
+    za_muffle_settings* settings;
+    ma_atomic_float target; /* 0 free .. 1 blocked */
+    float sampleRate;
+    float now;
+    ma_bool32 started; /* the first block takes the target at once: a sound that starts behind a wall starts muffled */
+    float low[ZA_CHANNELS][2];
+} za_muffle;
+
+#define ZA_MUFFLE_OPEN 20000.0f
+
+static void za_muffle_block(za_muffle* muffle, const float* in, float* out, ma_uint32 frames)
+{
+    float target = ma_atomic_float_get(&muffle->target);
+    float step, cutoff, a, mix, gain, share, before;
+    ma_uint32 frame, c;
+    if (!muffle->started)
+    {
+        muffle->now = target;
+        muffle->started = MA_TRUE;
+    }
+    before = muffle->now;
+    step = (float)frames / (0.02f * muffle->sampleRate);
+    if (target > muffle->now)
+        muffle->now = muffle->now + step < target ? muffle->now + step : target;
+    else
+        muffle->now = muffle->now - step > target ? muffle->now - step : target;
+    if (muffle->now <= 0.0f && before <= 0.0f)
+    {
+        memcpy(out, in, (size_t)frames * ZA_CHANNELS * sizeof(float));
+        for (c = 0; c < ZA_CHANNELS; c++)
+            muffle->low[c][0] = muffle->low[c][1] = in[(frames - 1) * ZA_CHANNELS + c];
+        return;
+    }
+    cutoff = ZA_MUFFLE_OPEN * powf(ma_atomic_float_get(&muffle->settings->cutoff) / ZA_MUFFLE_OPEN, muffle->now);
+    a = 1.0f - expf(-6.2831853f * cutoff / muffle->sampleRate);
+    for (frame = 0; frame < frames; frame++)
+    {
+        share = before + (muffle->now - before) * (float)(frame + 1) / (float)frames;
+        gain = 1.0f + (ma_atomic_float_get(&muffle->settings->volume) - 1.0f) * share;
+        mix = share < 0.05f ? share * 20.0f : 1.0f; /* fades the filter in, so that leaving "free" makes no step */
+        for (c = 0; c < ZA_CHANNELS; c++)
+        {
+            float dry = in[frame * ZA_CHANNELS + c];
+            muffle->low[c][0] = za_flush(muffle->low[c][0] + a * (dry - muffle->low[c][0]));
+            muffle->low[c][1] = za_flush(muffle->low[c][1] + a * (muffle->low[c][0] - muffle->low[c][1]));
+            out[frame * ZA_CHANNELS + c] = (dry + (muffle->low[c][1] - dry) * mix) * gain;
+        }
+    }
+}
+
+static void za_muffle_process(ma_node* node, const float** framesIn, ma_uint32* frameCountIn, float** framesOut, ma_uint32* frameCountOut)
+{
+    ma_uint32 done = 0;
+    (void)frameCountIn;
+    while (done < *frameCountOut)
+    {
+        ma_uint32 count = *frameCountOut - done;
+        if (count > ZA_BLOCK)
+            count = ZA_BLOCK;
+        za_muffle_block((za_muffle*)node, framesIn[0] + (size_t)done * ZA_CHANNELS, framesOut[0] + (size_t)done * ZA_CHANNELS, count);
+        done += count;
+    }
+}
+
+static ma_node_vtable za_muffle_vtable = { za_muffle_process, NULL, 1, 1, 0 };
+
+static ma_result za_muffle_init(ma_engine* engine, za_muffle_settings* settings, float blocked, za_muffle* muffle)
+{
+    ma_uint32 channels = ZA_CHANNELS;
+    ma_node_config config = ma_node_config_init();
+    muffle->settings = settings;
+    muffle->sampleRate = (float)ma_engine_get_sample_rate(engine);
+    ma_atomic_float_set(&muffle->target, blocked);
+    config.vtable = &za_muffle_vtable;
+    config.pInputChannels = &channels;
+    config.pOutputChannels = &channels;
+    return ma_node_init(ma_engine_get_node_graph(engine), &config, NULL, &muffle->base);
+}
+
 /* ---- samples, voices, engine --------------------------------------------------------------------------------------- */
 
-/* Decoded sound, 32-bit float. Counted: the managed side holds one reference, every voice one more (game thread only). */
+/*
+ * A sound: decoded to 32-bit float, or (encoded != NULL) the file image, which every voice decodes as it plays (long
+ * music). Counted: the managed side holds one reference, every voice one more (game thread only).
+ */
 typedef struct
 {
     float* frames;
+    void* encoded;
+    size_t encodedSize;
     ma_uint64 frameCount;
     ma_uint32 channels;
     ma_uint32 sampleRate;
@@ -334,12 +431,17 @@ typedef struct
     ma_int32 bus;
     ma_int32 attenuation; /* managed AttenuationModel: 0 none (not placed in space), 1 inverse, 2 linear, 3 exponential */
     ma_int32 loop;
+    float occlusion; /* 0 free .. 1 blocked; only voices placed in space */
+    ma_uint64 startTime; /* frame of the mix (zaudio_time) at which it starts; 0 = at once */
 } za_voice_desc;
 
 typedef struct
 {
     ma_sound sound;
     ma_audio_buffer_ref source;
+    ma_decoder decoder; /* instead of source, for an encoded sample */
+    za_muffle muffle;
+    ma_bool32 muffled; /* the voice is placed in space and goes through muffle */
     za_sample* sample;
     ma_bool32 stopping;
 } za_voice;
@@ -349,6 +451,7 @@ typedef struct
     ma_engine engine;
     ma_sound_group buses[ZA_BUSES];
     za_room room;
+    za_muffle_settings muffle;
 } za_audio;
 
 ZA_API ma_int32 zaudio_abi_version(void)
@@ -389,6 +492,8 @@ ZA_API za_audio* zaudio_create(ma_int32 offline, ma_uint32 sampleRate, ma_int32*
         *resultOut = result;
         return NULL;
     }
+    ma_atomic_float_set(&audio->muffle.cutoff, ZA_MUFFLE_OPEN);
+    ma_atomic_float_set(&audio->muffle.volume, 1.0f);
     result = za_room_init(&audio->engine, &audio->room);
     for (i = 0; i < ZA_BUSES && result == MA_SUCCESS; i++)
     {
@@ -488,6 +593,42 @@ ZA_API za_sample* zaudio_sample_decode(const void* data, ma_uint64 size, ma_int3
     return sample;
 }
 
+/* Keeps a copy of the file image; every voice decodes it as it plays. */
+ZA_API za_sample* zaudio_sample_stream(const void* data, ma_uint64 size, ma_int32* resultOut)
+{
+    ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
+    ma_decoder decoder;
+    ma_uint64 frameCount = 0;
+    ma_uint32 channels, sampleRate;
+    za_sample* sample;
+    void* copy = ma_malloc((size_t)size, NULL);
+    *resultOut = MA_OUT_OF_MEMORY;
+    if (copy == NULL)
+        return NULL;
+    memcpy(copy, data, (size_t)size);
+    *resultOut = ma_decoder_init_memory(copy, (size_t)size, &config, &decoder);
+    if (*resultOut != MA_SUCCESS)
+    {
+        ma_free(copy, NULL);
+        return NULL;
+    }
+    channels = decoder.outputChannels;
+    sampleRate = decoder.outputSampleRate;
+    *resultOut = ma_decoder_get_length_in_pcm_frames(&decoder, &frameCount);
+    ma_decoder_uninit(&decoder);
+    if (*resultOut == MA_SUCCESS && frameCount == 0)
+        *resultOut = MA_INVALID_FILE;
+    sample = *resultOut == MA_SUCCESS ? za_sample_wrap(NULL, frameCount, channels, sampleRate) : NULL;
+    if (sample == NULL)
+    {
+        ma_free(copy, NULL);
+        return NULL;
+    }
+    sample->encoded = copy;
+    sample->encodedSize = (size_t)size;
+    return sample;
+}
+
 ZA_API void zaudio_sample_info(const za_sample* sample, ma_uint64* frameCount, ma_uint32* channels, ma_uint32* sampleRate)
 {
     *frameCount = sample->frameCount;
@@ -501,6 +642,7 @@ ZA_API void zaudio_sample_release(za_sample* sample)
     if (--sample->references > 0)
         return;
     ma_free(sample->frames, NULL);
+    ma_free(sample->encoded, NULL);
     free(sample);
 }
 
@@ -510,28 +652,74 @@ ZA_API void zaudio_voice_move(za_voice* voice, float px, float py, float pz, flo
     ma_sound_set_velocity(&voice->sound, vx, vy, vz);
 }
 
-/* Starts playing at the next mixed block. NULL when miniaudio refuses (out of memory). */
+/* 0 free .. 1 blocked; nothing for a voice not placed in space. */
+ZA_API void zaudio_voice_occlude(za_voice* voice, float blocked)
+{
+    if (voice->muffled)
+        ma_atomic_float_set(&voice->muffle.target, blocked);
+}
+
+/* Glides there within 10 ms. */
+ZA_API void zaudio_voice_volume(za_voice* voice, float volume)
+{
+    ma_sound_set_volume(&voice->sound, volume);
+}
+
+/* Frames mixed so far: the clock of za_voice_desc.startTime. */
+ZA_API ma_uint64 zaudio_time(za_audio* audio)
+{
+    return ma_engine_get_time_in_pcm_frames(&audio->engine);
+}
+
+static void za_voice_source_free(za_voice* voice, const za_sample* sample)
+{
+    if (sample->encoded != NULL)
+        ma_decoder_uninit(&voice->decoder);
+    else
+        ma_audio_buffer_ref_uninit(&voice->source);
+}
+
+/* Starts playing at the next mixed block, or at desc->startTime. NULL when miniaudio refuses (out of memory). */
 ZA_API za_voice* zaudio_voice_play(za_audio* audio, za_sample* sample, const za_voice_desc* desc)
 {
     static const ma_attenuation_model models[] = { ma_attenuation_model_none, ma_attenuation_model_inverse, ma_attenuation_model_linear, ma_attenuation_model_exponential };
     za_voice* voice = (za_voice*)calloc(1, sizeof(za_voice));
     ma_uint32 flags = desc->attenuation == 0 ? MA_SOUND_FLAG_NO_SPATIALIZATION : 0;
+    ma_data_source* source;
+    ma_result result;
     if (voice == NULL)
         return NULL;
-    if (ma_audio_buffer_ref_init(ma_format_f32, sample->channels, sample->frames, sample->frameCount, &voice->source) != MA_SUCCESS)
+    if (sample->encoded != NULL)
+    {
+        ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
+        result = ma_decoder_init_memory(sample->encoded, sample->encodedSize, &config, &voice->decoder);
+        source = &voice->decoder;
+    }
+    else
+    {
+        result = ma_audio_buffer_ref_init(ma_format_f32, sample->channels, sample->frames, sample->frameCount, &voice->source);
+        voice->source.sampleRate = sample->sampleRate;
+        source = &voice->source;
+    }
+    if (result != MA_SUCCESS)
     {
         free(voice);
         return NULL;
     }
-    voice->source.sampleRate = sample->sampleRate;
-    if (ma_sound_init_from_data_source(&audio->engine, &voice->source, flags, &audio->buses[desc->bus], &voice->sound) != MA_SUCCESS)
+    if (ma_sound_init_from_data_source(&audio->engine, source, flags, &audio->buses[desc->bus], &voice->sound) != MA_SUCCESS)
     {
-        ma_audio_buffer_ref_uninit(&voice->source);
+        za_voice_source_free(voice, sample);
         free(voice);
         return NULL;
     }
     voice->sample = sample;
     sample->references++;
+    if (desc->attenuation != 0 && za_muffle_init(&audio->engine, &audio->muffle, desc->occlusion, &voice->muffle) == MA_SUCCESS)
+    {
+        voice->muffled = MA_TRUE;
+        ma_node_attach_output_bus(&voice->muffle.base, 0, &audio->buses[desc->bus], 0);
+        ma_node_attach_output_bus(&voice->sound, 0, &voice->muffle.base, 0);
+    }
     ma_sound_set_volume(&voice->sound, desc->volume);
     ma_sound_set_pitch(&voice->sound, desc->pitch);
     ma_sound_set_looping(&voice->sound, desc->loop ? MA_TRUE : MA_FALSE);
@@ -544,6 +732,8 @@ ZA_API za_voice* zaudio_voice_play(za_audio* audio, za_sample* sample, const za_
         ma_sound_set_doppler_factor(&voice->sound, desc->doppler);
         zaudio_voice_move(voice, desc->position[0], desc->position[1], desc->position[2], desc->velocity[0], desc->velocity[1], desc->velocity[2]);
     }
+    if (desc->startTime != 0)
+        ma_sound_set_start_time_in_pcm_frames(&voice->sound, desc->startTime);
     ma_sound_start(&voice->sound);
     return voice;
 }
@@ -562,7 +752,9 @@ ZA_API ma_int32 zaudio_voice_finished(const za_voice* voice)
 ZA_API void zaudio_voice_free(za_voice* voice)
 {
     ma_sound_uninit(&voice->sound);
-    ma_audio_buffer_ref_uninit(&voice->source);
+    if (voice->muffled)
+        ma_node_uninit(&voice->muffle.base, NULL);
+    za_voice_source_free(voice, voice->sample);
     zaudio_sample_release(voice->sample);
     free(voice);
 }
@@ -597,6 +789,13 @@ ZA_API void zaudio_set_bus_paused(za_audio* audio, ma_int32 bus, ma_int32 paused
 static float za_clamp(float value, float low, float high)
 {
     return value < low ? low : value > high ? high : value;
+}
+
+/* What a fully blocked voice keeps: the frequencies below cutoff (Hz) and this share of its volume. */
+ZA_API void zaudio_set_occlusion(za_audio* audio, float cutoff, float volume)
+{
+    ma_atomic_float_set(&audio->muffle.cutoff, za_clamp(cutoff, 20.0f, ZA_MUFFLE_OPEN));
+    ma_atomic_float_set(&audio->muffle.volume, za_clamp(volume, 0.0f, 1.0f));
 }
 
 ZA_API void zaudio_set_reverb(za_audio* audio, float wet, float decay, float damping, float preDelay)

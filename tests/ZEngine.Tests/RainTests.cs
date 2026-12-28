@@ -43,9 +43,17 @@ public sealed class RainTests
         var settings = new RainSettings { Enabled = true, FallType = "rain", DripType = "", FallFollow = follow };
         var map = RainMap.Build(scene, settings);
         var particles = RainScene.AddEmitters(new ParticleScene { Types = new Dictionary<string, ParticleType>(), Emitters = [] }, map, settings, Path.Combine(TestRepo.Root, "testbed/assets/particles"));
-        var fall = Assert.Single(particles.Emitters);
+        var fall = particles.Emitters[0];
         Assert.Equal(RainScene.FallName, fall.Name);
         Assert.Equal(follow, fall.Floor == ParticleEmitter.RainMapFloor);
+        if (!follow)
+        {
+            Assert.Single(particles.Emitters);
+            return;
+        }
+        // Around the camera and ahead of it: two boxes alike that share the drops.
+        Assert.Equal([fall, fall with { Name = RainScene.FallAheadName, Rate = settings.FallRate - fall.Rate }], particles.Emitters);
+        Assert.Equal(settings.FallRate * RainScene.WorldFallAroundShare, fall.Rate);
     }
 
     [Theory]
@@ -56,8 +64,11 @@ public sealed class RainTests
         var settings = new RainSettings { Enabled = true, FallType = "rain", StormType = "dust", DripType = "", FallFollow = follow, FallRate = 1000f, Storm = new RainStorm(0.7f, 5f, 1f, 0f, 0f, 0f) };
         var map = RainMap.Build(new Scene("test"), settings);
         var particles = RainScene.AddEmitters(new ParticleScene { Types = new Dictionary<string, ParticleType>(), Emitters = [] }, map, settings, Path.Combine(TestRepo.Root, "testbed/assets/particles"));
-        Assert.Equal(2, particles.Emitters.Count);
-        Assert.Equal(particles.Emitters[0] with { Name = RainScene.StormName, Type = "dust", Rate = 4000f }, particles.Emitters[1]);
+        Assert.Equal(follow ? 4 : 2, particles.Emitters.Count);
+        var rate = follow ? 4000f * RainScene.WorldFallAroundShare : 4000f;
+        Assert.Equal(particles.Emitters[0] with { Name = RainScene.StormName, Type = "dust", Rate = rate }, particles.Emitters[1]);
+        if (follow)
+            Assert.Equal(particles.Emitters[2] with { Name = RainScene.StormAheadName, Type = "dust", Rate = 4000f - rate }, particles.Emitters[3]);
         Assert.Contains("dust", particles.Types.Keys);
     }
 

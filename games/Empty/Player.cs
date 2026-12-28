@@ -37,12 +37,15 @@ public static class EmptyActions
     public static InputLayout Layout { get; } = new([new(MoveX, InputKind.Axis), new(MoveZ, InputKind.Axis), new(WeatherActions.Rain, InputKind.Axis)]);
 }
 
-/// <summary>What the player's devices drive, bound in <c>games/Empty/assets/input.params</c>: one stick, relative to the camera.</summary>
+/// <summary>What the player's devices drive, bound in <c>games/Empty/assets/input.params</c>: one stick to move, relative to the camera, and one to turn the camera.</summary>
 public static class EmptyControls
 {
     [Id("empty.move")] public const string Move = "empty.move";
 
-    public static ImmutableArray<InputAction> All { get; } = [new(Move, InputKind.Axis2D)];
+    /// <summary>Turns the third-person camera (<see cref="IGame.LookControl"/>); the simulation never sees it.</summary>
+    [Id("empty.look")] public const string Look = "empty.look";
+
+    public static ImmutableArray<InputAction> All { get; } = [new(Move, InputKind.Axis2D), new(Look, InputKind.Axis2D)];
 }
 
 /// <summary>What tools may ask the game's brain about a running world without being able to change it.</summary>

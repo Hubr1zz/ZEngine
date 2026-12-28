@@ -287,7 +287,12 @@ public sealed class AudioTests
         {
             using var own = new SoundBank(backend, Path.Combine(Path.GetDirectoryName(path)!, "sounds"), log);
             Assert.True(own.ErrorCount == 0 && own.Count > 0, log.ToString());
-            Assert.All(AudioMix.Parse(path, File.ReadAllText(path)).Events.Values, sound => Assert.NotNull(own.Find(sound)));
+            var mix = AudioMix.Parse(path, File.ReadAllText(path));
+            string[] named = mix.Rain == null ? [.. mix.Events.Values] : [.. mix.Events.Values, mix.Rain.Open, mix.Rain.Roof];
+            Assert.All(named, sound => Assert.NotNull(own.Find(sound)));
+            var music = new MusicBank(Path.Combine(Path.GetDirectoryName(path)!, "music"), own, log);
+            Assert.True(music.ErrorCount == 0, log.ToString());
+            Assert.True(mix.Track.Length == 0 || music.Tracks.Any(track => track.Name == mix.Track), $"{path}: no track '{mix.Track}'");
         }
     }
 
@@ -359,6 +364,20 @@ public sealed class AudioTests
         }
 
         public SampleHandle DecodeSample(ReadOnlySpan<byte> file) => CreateSample([], 1, 1);
+
+        public SampleHandle StreamSample(ReadOnlySpan<byte> file) => CreateSample([], 1, 1);
+
+        public long LengthOf(SampleHandle sample) => 0;
+
+        public long Time => 0;
+
+        public int MixRate => 48000;
+
+        public void SetVolume(VoiceHandle voice, float volume) => Assert.True(Voices.ContainsKey(voice.Value));
+
+        public void SetOcclusion(in OcclusionSettings occlusion)
+        {
+        }
 
         public void ReleaseSample(SampleHandle sample)
         {

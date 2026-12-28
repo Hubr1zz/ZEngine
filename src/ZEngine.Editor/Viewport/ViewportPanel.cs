@@ -267,6 +267,8 @@ internal sealed class ViewportPanel
             }
         }
         _overlays.Draw(ui, _app.Extensions.Overlays);
+        if (_app.Tools.Nav.ShowsPicture)
+            _app.Tools.Nav.DrawMarks(ui, _editor.Camera.TryProject, _app.ViewPose.Position);
         if (_input.Hovered && !_input.Looking && !IsDragging)
             _views.DrawReadout(ui, _input.Mouse);
         if (_app.TemporaryListener is { } listener && _editor.Camera.TryProject(listener, out var place))

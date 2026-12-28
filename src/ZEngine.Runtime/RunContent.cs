@@ -10,7 +10,8 @@ namespace ZEngine.Runtime;
 /// What a run shows: the render parameters, the palettes and the scene, loaded in the order of docs/架构地图.md 第 3 节.
 /// <see cref="Open"/> reads the scene, <see cref="Finish"/> applies what is computed from the whole of it. A scene is the
 /// name of a built-in one, the name of a scene of the game (<see cref="IGame.Scenes"/>) or a file; a <c>.world</c> file
-/// streams (<see cref="Stream"/>). Dispose it after the window run.
+/// streams, and so does a <c>.scene</c> file, as a world of its one region (<see cref="Stream"/>, docs/场景与世界合一.md).
+/// Dispose it after the window run.
 /// </summary>
 public sealed class RunContent : IDisposable
 {
@@ -55,10 +56,10 @@ public sealed class RunContent : IDisposable
 
     public SceneHost Host { get; }
 
-    /// <summary>The creatures, when the scene is a creature scene of the game or a world with creatures that is played.</summary>
+    /// <summary>The creatures, when the scene is one the game names (<see cref="IGame.Scenes"/>) or has creatures and is played.</summary>
     public CreatureView? Creatures { get; }
 
-    /// <summary>The streamed world, or null for a scene that is loaded whole.</summary>
+    /// <summary>The streamed world, or null for a scene that is loaded whole: a built-in one, a model file, or a <c>.scene</c> with what cannot be in a world yet.</summary>
     public StreamSession? Stream { get; }
 
     public Scene Scene { get; }
@@ -116,13 +117,18 @@ public sealed class RunContent : IDisposable
         var atmosphere = new AtmosphereSource(settings, palettes, Console.Out);
         var loadStart = Stopwatch.GetTimestamp();
         var host = new SceneHost(game, root, extraContent);
-        var creatures = CreatureView.IsScene(game, sceneName) ? CreatureView.Load(root, game, host, sceneName, options.Seed) : null;
-        var stream = scenePath != null && WorldFile.IsWorld(scenePath) ? StreamSession.Open(scenePath, host, root, realTime, options.LoadSlowdown, paramsPath == null ? null : ParamFile.Load(paramsPath)) : null;
+        // A scene the game names is its file, and always played.
+        var isNamed = CreatureView.IsScene(game, sceneName);
+        var file = isNamed ? CreatureView.PathOf(game, sceneName, root) : scenePath;
+        var stream = file == null ? null : StreamSession.OpenFile(file, host, root, realTime, options.LoadSlowdown, paramsPath == null ? null : ParamFile.Load(paramsPath));
         try
         {
-            // Creatures of a world exist only while it is played, like everything the game moves.
-            if (stream != null && options.Play && stream.Content.Scene.Each<CreatureComponent>().Any())
+            CreatureView? creatures = null;
+            // Creatures exist only while the scene is played, like everything the game moves.
+            if (stream != null && (options.Play || isNamed) && stream.Content.Scene.Each<CreatureComponent>().Any())
                 creatures = CreatureView.Load(root, game, stream.Content.Scene, options.Seed, stream.Content.File);
+            else if (stream == null && isNamed)
+                creatures = CreatureView.Load(root, game, host, sceneName, options.Seed);
             var scene = (stream == null ? creatures?.Scene : null) ?? stream?.CreateScene(palettes) ?? LoadScene(sceneName, scenePath, host);
             return new RunContent(game, root, paramsPath, settings, palettes, atmosphere, host, creatures, stream, scene, scenePath, options.Seed, loadStart);
         }

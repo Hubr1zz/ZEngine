@@ -11,6 +11,14 @@ public sealed class NullAudioBackend : IAudioBackend
 
     public SampleHandle DecodeSample(ReadOnlySpan<byte> file) => default;
 
+    public SampleHandle StreamSample(ReadOnlySpan<byte> file) => default;
+
+    public long LengthOf(SampleHandle sample) => 0;
+
+    public long Time => 0;
+
+    public int MixRate => 48000;
+
     public void ReleaseSample(SampleHandle sample)
     {
     }
@@ -18,6 +26,10 @@ public sealed class NullAudioBackend : IAudioBackend
     public VoiceHandle Play(SampleHandle sample, in VoiceSettings settings, in VoicePlacement placement) => default;
 
     public void Place(VoiceHandle voice, in VoicePlacement placement)
+    {
+    }
+
+    public void SetVolume(VoiceHandle voice, float volume)
     {
     }
 
@@ -44,6 +56,10 @@ public sealed class NullAudioBackend : IAudioBackend
     }
 
     public void SetBusPaused(AudioBus bus, bool paused)
+    {
+    }
+
+    public void SetOcclusion(in OcclusionSettings occlusion)
     {
     }
 

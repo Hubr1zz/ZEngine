@@ -53,8 +53,8 @@ public readonly record struct RainStorm(float Start, float Drops, float Smear, f
 /// rain.drip_type = drip                   particle type of the eave drips ("" = none)
 /// rain.fall_type =                        particle type of the falling rain ("" = none)
 /// rain.fall_rate = 3000                   falling drops per second at full rain, over the whole scene; in a streamed
-///                                         world and with fall_follow in a box of 32 x 32 m around the camera
-/// rain.fall_follow = 0|1                  0 (default) = rain falls over what the rain map covers, 1 = around the camera
+///                                         world and with fall_follow in two boxes of 32 x 32 m, around the camera and ahead of it
+/// rain.fall_follow = 0|1                  0 (default) = rain falls over what the rain map covers, 1 = around the camera; a world rains around the camera and refuses 0
 /// rain.water = 1                          strength of the rings of rain on water (0 = none)
 /// rain.storm = start drops smear haze spray darken   heavy rain above rain = start, full at 1 (<see cref="RainStorm"/>;
 ///                                         default 1 5 1.2 0.03 1 0.25 = never): up to drops x fall_rate falling drops, the

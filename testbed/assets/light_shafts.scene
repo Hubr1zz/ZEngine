@@ -54,6 +54,7 @@ entity.sun_lamp.transform.position = 33 28 3
 entity.sun_lamp.transform.rotation = -39 90 0
 entity.sun_lamp.transform.scale = 1 1 1
 entity.sun_lamp.light.bounce_row = none
+entity.sun_lamp.light.changes = 0
 entity.sun_lamp.light.color = 1 0.8 0.5
 entity.sun_lamp.light.follow_sky = 0
 entity.sun_lamp.light.inner_cone = 22

@@ -58,7 +58,7 @@ public sealed unsafe partial class VoxelGi
         var middle = (low + high) * 0.5f;
         foreach (var light in lights)
         {
-            if (light.HasBeam && ProbeBaker.Luminous(light) > 0f && (_window == null || ShareAt(light.Position, low) > 0f))
+            if (light.HasBeam && ProbeBaker.Luminous(light) > 0f && (_window == null || BeamShare(light, low) > 0f))
                 _beamLights.Add((ProbeBaker.Luminous(light) / MathF.Max(Vector3.DistanceSquared(light.Position, middle), 1f), light));
         }
         if (_beamLights.Count > MaxBeams)
@@ -72,7 +72,7 @@ public sealed unsafe partial class VoxelGi
         // The lights of a streamed world come by distance from the camera: another order must not start an update.
         _beamLights.Sort(static (a, b) => string.CompareOrdinal(a.Light.Name, b.Light.Name));
         foreach (var (_, light) in _beamLights)
-            _beams.Add((light.Name, _window == null ? 1f : ShareAt(light.Position, low)));
+            _beams.Add((light.Name, _window == null ? 1f : BeamShare(light, low)));
         if (_beams.Count == 0 || fog.Scale <= 0f || (fog.Density <= 0f && fog.HeightDensity <= 0f))
             return;
         var (from, to) = (high, low);
@@ -86,6 +86,9 @@ public sealed unsafe partial class VoxelGi
             var (first, last) = Reach(light);
             (from, to) = (Vector3.Min(from, first), Vector3.Max(to, last));
         }
+        // Air where the world has nothing to light does not shine into it: a scene has no voxels out there either.
+        if (_window?.Content is { } content)
+            (low, high) = (Vector3.Max(low, content.Min), Vector3.Min(high, content.Max));
         (uniforms.BeamLow, uniforms.BeamHigh) = (Vector3.Max(from, low), Vector3.Min(to, high));
         uniforms.BeamCount = (uint)_beams.Count;
         uniforms.BeamScale = fog.Scale;

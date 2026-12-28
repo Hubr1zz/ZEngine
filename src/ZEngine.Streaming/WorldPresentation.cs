@@ -1,5 +1,6 @@
 using System.Numerics;
 using ZEngine.Core;
+using ZEngine.Core.Scenes;
 using ZEngine.Render;
 
 namespace ZEngine.Streaming;
@@ -83,7 +84,7 @@ public sealed class WorldPresentation : IStreamedScene
     private readonly List<(ResourceHandle Handle, Task<Mesh> Task)> _meshLoads = [];
     private readonly List<(ResourceHandle Handle, Task<TextureImage> Task)> _textureLoads = [];
     private readonly List<MaterialView> _plain = [];
-    private readonly Light[] _globalLights;
+    private Light[] _globalLights;
     private readonly WorldDressing? _dressing;
     private readonly RainTiles? _rain;
     private readonly MoistureTiles? _moisture;
@@ -126,8 +127,13 @@ public sealed class WorldPresentation : IStreamedScene
         }
         _dressing = WorldDressing.Create(content, Scene, palette, log);
         // The sun belongs to the whole world, whichever region file it is written in.
-        _globalLights = [.. SceneLoader.ReadLights(content.Scene).Where(light => light.Type == LightType.Directional)];
+        _globalLights = content.Suns();
+        if (_globalLights is [var only] && only == Scene.DefaultLight)
+            log.WriteLine($"world '{Scene.Name}' has no lights: added default directional light (-0.4,-1,-0.3), intensity 3");
         Scene.Lights.AddRange(_globalLights);
+        // In the order of a scene loaded whole: the cameras of the models, then those of the camera components.
+        foreach (var region in content.Regions)
+            Scene.Cameras.AddRange(region.Index.ModelCameras);
         SceneLoader.AddCameras(Scene, content.Scene);
         Bounds = (content.Map.Regions.Select(region => region.Min).Aggregate(Vector3.Min), content.Map.Regions.Select(region => region.Max).Aggregate(Vector3.Max));
         Scene.Streamed = this;
@@ -137,18 +143,52 @@ public sealed class WorldPresentation : IStreamedScene
         if (content.Moisture != null)
             _moisture = new MoistureTiles(content.Moisture, new MoistureWindow(content.Moisture.Settings), queue);
         Scene.MoistureWindow = _moisture?.Window;
+        var lit = content.LitBounds();
+        if (_moisture != null)
+            _moisture.Window.Content = lit;
         if (probes is { } light)
             _probes = new ProbeTiles(new WorldProbes(content, Scene.Materials, _firstMaterial, palette, light.Settings, light.Bakes, log), queue, waitForAll);
         Scene.ProbeWindow = _probes?.Probes.Window;
+        if (_probes != null)
+            _probes.Probes.Window.Content = lit;
         Lights = new WorldLights(content, log);
-        if (probes is { Settings.ProbeRealtime: true } realtime)
+        if (probes is { Settings.ProbeRealtime: not false } realtime)
         {
             _voxels = new WorldVoxels(content, _probes!.Probes, realtime.Settings, realtime.Bakes, log);
             _voxelTiles = new VoxelTiles(_voxels, queue);
             Scene.GiWindow = _voxels.Window;
+            _voxels.Window.Content = lit;
         }
         Objects = new WorldObjects(content, Scene, region => Scene.Materials.GetRange(_firstMaterial[region], content.Regions[region].Index.Materials.Count), Scene.GiWindow, probes?.Settings, log);
+        if (_voxels != null)
+            _voxels.Window.IsWanted = probes?.Settings.ProbeRealtime == true || HasChanging(content, _voxels.Window, log);
     }
+
+    /// <summary>
+    /// probe.realtime is not written: the world has something whose light the bake cannot hold, a light shaft, a thing that
+    /// moves and shades, or a lamp that its text says the game changes (light.changes). A lamp that the game changes without
+    /// that is only known once it does (<see cref="Update"/>).
+    /// </summary>
+    private static bool HasChanging(WorldContent content, GiWindow window, TextWriter log)
+    {
+        var shafts = SceneLoader.ReadLights(content.Scene).Count(light => light.HasBeam);
+        var lamps = Marked(content.Scene);
+        foreach (var (entity, light) in content.Scene.Each<LightComponent>())
+        {
+            if (light.Changes && light.Type == LightType.Directional)
+                log.WriteLine($"gi: warning: {entity.Name}: light.changes does nothing on a directional light, the sun follows the weather and the hour (平行光写 light.changes 不起作用)");
+        }
+        if (shafts == 0 && lamps == 0 && window.Objects.Count == 0)
+        {
+            log.WriteLine("gi: real-time probes off until a lamp changes (probe.realtime is not written, and the world has no light shaft, no lamp with light.changes and nothing that moves; 没有会变的光，实时间接光先不开)");
+            return false;
+        }
+        log.WriteLine($"gi: real-time probes on (probe.realtime is not written; the world has {shafts} light shaft(s), {lamps} lamp(s) with light.changes and {window.Objects.Count} thing(s) that move and shade; 有会变的光，实时间接光自动打开)");
+        return true;
+    }
+
+    /// <summary>How many point and spot lights the text says the game changes (light.changes).</summary>
+    private static int Marked(ComposedScene scene) => scene.Each<LightComponent>().Count(pair => pair.Component.Changes && pair.Component.Type != LightType.Directional);
 
     /// <summary>What the renderer is made for: the materials, cameras and directional lights of the whole world, and this as its moving part.</summary>
     public Scene Scene { get; }
@@ -160,11 +200,29 @@ public sealed class WorldPresentation : IStreamedScene
     /// <summary>The indirect light; null = opened without.</summary>
     public WorldProbes? Probes => _probes?.Probes;
 
+    /// <summary>The indirect light near the camera follows lamps that are not as baked (not with probe.realtime = 0, or without probes).</summary>
+    public bool FollowsLights => _voxels != null;
+
     /// <summary>The lamps that are not as the scene text says.</summary>
     public WorldLights Lights { get; }
 
     /// <summary>The things that the game moves.</summary>
     public WorldObjects Objects { get; }
+
+    /// <summary>
+    /// The scene text was edited while the world is shown (hot reload): its lights shine as it says now. The cells are not cut
+    /// again and nothing is baked again (<see cref="WorldLights.Rewrite"/>); the indirect light follows near the camera unless
+    /// probe.realtime = 0 (<see cref="FollowsLights"/>).
+    /// </summary>
+    public void Rewrite(ComposedScene edited)
+    {
+        _globalLights = _content.Suns(edited);
+        Lights.Rewrite(edited);
+        if (_voxels is not { Window.IsWanted: false } || Marked(edited) == 0)
+            return;
+        _voxels.Window.IsWanted = true;
+        _log.WriteLine("gi: real-time probes on: a lamp now has light.changes (the indirect light follows once its voxels are there; 有灯标记了会变，实时间接光自动打开)");
+    }
 
     public void Update(StreamedGeometry target, CameraPose camera)
     {
@@ -177,7 +235,15 @@ public sealed class WorldPresentation : IStreamedScene
         _rain?.Update(target, camera.Position, wait);
         _moisture?.Update(target, camera.Position, wait);
         _probes?.Update(target, camera.Position, wait);
-        _voxelTiles?.Update(target, camera.Position, wait, _waitForAll);
+        if (_voxels is { Window.IsWanted: false } && Lights.FirstChanged is { } lamp)
+        {
+            _voxels.Window.IsWanted = true;
+            _log.WriteLine($"gi: real-time probes on: {lamp.Name} is no longer as baked (the indirect light follows once its voxels are there; 灯变了，实时间接光自动打开)");
+            if (lamp.IsByGame)
+                _log.WriteLine($"gi: hint: the game changes {lamp.Name}, which has no light.changes; write entity.{lamp.Name}.light.changes = 1 and the real-time probes are on when the world is opened (这盏灯被游戏改了但没标记会变，写上 light.changes = 1 就不用等)");
+        }
+        if (_voxels is { Window.IsWanted: true })
+            _voxelTiles!.Update(target, camera.Position, wait, _waitForAll);
         Advance(target, wait);
         while (wait && (_unfinished.Count > 0 || _meshLoads.Count > 0 || _textureLoads.Count > 0))
         {

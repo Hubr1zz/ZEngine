@@ -41,10 +41,13 @@ internal sealed class CrawlGame : IGame
 
     public World CreateWorld(ulong seed, int tickRate) => CreateWorld(seed, tickRate, new NavBuildParams());
 
-    public World CreateWorld(ulong seed, int tickRate, NavBuildParams build)
+    public World CreateWorld(ulong seed, int tickRate, NavBuildParams build) => CreateWorld(seed, tickRate, build, EngineScenes.Lizard);
+
+    /// <summary>The crawler with a body and grids of its own.</summary>
+    public World CreateWorld(ulong seed, int tickRate, NavBuildParams build, CreaturePlan plan, params NavGridParams[] grids)
     {
-        var nav = new NavSetup(build, new NavBudgetParams(2000, 400, 100), [0]);
-        var field = CreatureField.Create(new CreatureSetup(null, [EngineScenes.Lizard], [new CreatureSpawn(0, new Vector2(Start.X, Start.Z), MathF.PI / 2f, Start.Y)], nav));
+        var nav = new NavSetup(build, new NavBudgetParams(2000, 400, 100), [0]) { Grids = [.. grids] };
+        var field = CreatureField.Create(new CreatureSetup(null, [plan], [new CreatureSpawn(0, new Vector2(Start.X, Start.Z), MathF.PI / 2f, Start.Y)], nav));
         var world = new World(seed, tickRate, Input);
         world.AddModule(field);
         world.AddModule(new Seeker(field));
@@ -90,7 +93,7 @@ internal sealed class Seeker : IWorldModule, ICreatureDriver
         var nav = field.Nav!;
         var desired = NavNode.None;
         for (var k = CrawlGame.Waypoints.Length - 1; k >= 0 && desired.IsNone; k--)
-            desired = nav.Graph.Nearest(CrawlGame.Waypoints[k], Vector3.UnitY);
+            desired = nav.NodeFor(field.Creatures[0].PlanIndex, CrawlGame.Waypoints[k], Vector3.UnitY);
         nav.Seek(nav.Walkers[0], field.Creatures[0], desired);
         nav.SplitBudget(world.Tick);
     }
@@ -230,6 +233,40 @@ public sealed class NavStreamTests(ITestOutputHelper output)
         // And the chunk the scene wrote changes nothing once the stream is connected.
         using var plain = game.NewWorld(rooms);
         Assert.Equal(Crawl(plain, 200).State, second.ExportState());
+    }
+
+    /// <summary>
+    /// A body too wide for the main grid goes the same way on a grid of its own: that grid's chunks follow the cells too,
+    /// a late loader changes nothing, and the crawl goes on from a state.
+    /// </summary>
+    [Fact]
+    public void AWideBodyCrawlsOnItsOwnGridWhateverTheLoaderAndTheBreaks()
+    {
+        var game = CrawlGame.Instance;
+        World Wide() => game.CreateWorld(1, FixedTimestep.DefaultTickRate, new NavBuildParams(), EngineScenes.Lizard with { NavRadius = 0.8f, NavGrid = "big" }, new NavGridParams("big", 0.5f, 4));
+        using var rooms = OpenWorld.Rooms();
+        using var whole = game.Bind(rooms, Wide());
+        var expected = Crawl(whole);
+        var nav = whole.Nav;
+        Assert.Equal(16f, nav.Grids[1].Build.Chunk);
+        Assert.NotEmpty(nav.Grids[1].Graph.Slots);
+        Assert.All(nav.Grids[1].Graph.Slots, pair => Assert.Equal(CellPhase.Active, whole.Get<WorldStream>()!.Cells[pair.Key].Phase));
+        Assert.True(whole.Field.Creatures[0].Chunks[0].Position.X > 1f, $"through the door by now, not at {whole.Field.Creatures[0].Chunks[0].Position}");
+        using var late = OpenWorld.Rooms(slowdown: 400);
+        using var second = game.Bind(late, Wide());
+        Assert.Equal(expected.Hashes, Crawl(second).Hashes);
+        Assert.True(late.Cells.Waits > 0, "the slow loader was never late, so this test shows nothing");
+        foreach (var split in (ReadOnlySpan<int>)[0, 1, 421])
+        {
+            using var first = game.Bind(rooms, Wide());
+            var state = Crawl(first, split).State;
+            using var resumed = game.Bind(rooms, game.ImportState(state));
+            Assert.Equal(state, resumed.ExportState());
+            Assert.Equal(expected.Hashes[899], Crawl(resumed, 900).Hashes[^1]);
+        }
+        // Cells of 16 m are too short for voxels of 1 m.
+        using var coarse = game.Bind(rooms, game.CreateWorld(1, FixedTimestep.DefaultTickRate, new NavBuildParams(), EngineScenes.Lizard, new NavGridParams("huge", 1f, 4)));
+        Assert.Throws<FormatException>(() => Crawl(coarse, 2));
     }
 
     [Fact]

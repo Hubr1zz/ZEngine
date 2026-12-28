@@ -134,6 +134,21 @@ public sealed class StreamCache
             writer.Write(index.Dressing != null);
             if (index.Dressing != null)
                 WriteDressing(writer, index.Dressing);
+            writer.Write(index.ModelSuns.Count);
+            foreach (var sun in index.ModelSuns)
+                WriteLight(writer, sun);
+            writer.Write(index.Lit != null);
+            if (index.Lit is { } lit)
+            {
+                Write(writer, lit.Min);
+                Write(writer, lit.Max);
+            }
+            writer.Write(index.ModelCameras.Count);
+            foreach (var camera in index.ModelCameras)
+            {
+                writer.Write(camera.Name);
+                Write(writer, camera.Pose);
+            }
             writer.Write(parts.Length);
             for (var i = 0; i < parts.Length; i++)
                 WriteInfo(writer, index.Parts[i] with { Offset = offsets[i], Length = (int)(offsets[i + 1] - offsets[i]) });
@@ -161,6 +176,13 @@ public sealed class StreamCache
             for (var i = 0; i < meshes.Length; i++)
                 meshes[i] = reader.ReadString();
             var dressing = reader.ReadBoolean() ? ReadDressing(reader) : null;
+            var suns = new Light[reader.ReadInt32()];
+            for (var i = 0; i < suns.Length; i++)
+                suns[i] = ReadLight(reader);
+            (Vector3 Min, Vector3 Max)? lit = reader.ReadBoolean() ? (Read<Vector3>(reader), Read<Vector3>(reader)) : null;
+            var cameras = new NamedCamera[reader.ReadInt32()];
+            for (var i = 0; i < cameras.Length; i++)
+                cameras[i] = new NamedCamera(reader.ReadString(), Read<CameraPose>(reader));
             var parts = new PartInfo[reader.ReadInt32()];
             for (var i = 0; i < parts.Length; i++)
                 parts[i] = ReadInfo(reader);
@@ -171,7 +193,7 @@ public sealed class StreamCache
                 return null;
             if (!meshes.All(key => File.Exists(MeshPath(key))) || !textures.All(texture => File.Exists(TexturePath(texture.Key))))
                 return null;
-            return new RegionIndex(path, materials, textures, meshes, parts, dressing);
+            return new RegionIndex(path, materials, textures, meshes, parts, dressing) { ModelSuns = suns, ModelCameras = cameras, Lit = lit };
         }
         catch (Exception e) when (e is EndOfStreamException or FormatException or OverflowException)
         {

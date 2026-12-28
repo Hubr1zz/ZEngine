@@ -48,6 +48,12 @@ public sealed record NavSetup(NavBuildParams Build, NavBudgetParams Budget, Immu
 {
     public const string Prefix = "nav.";
 
+    /// <summary>Most grids besides the main one.</summary>
+    public const int MaxGrids = 8;
+
+    /// <summary>The grids besides the main one, by name (the scene's <see cref="NavigationGridComponent"/>s).</summary>
+    public ImmutableArray<NavGridParams> Grids { get; init; } = [];
+
     /// <summary>The scene's navigation, or null when it has none; the setup has no walkers yet.</summary>
     public static NavSetup? FromScene(ComposedScene scene)
     {
@@ -59,7 +65,8 @@ public sealed record NavSetup(NavBuildParams Build, NavBudgetParams Budget, Immu
         // The chunk length is checked when the ground is known: a streamed world replaces it by its cell.
         (build with { Chunk = build.Cell * 64f }).Validate($"{found.Entity.Id}.navigation");
         budget.Validate($"{found.Entity.Id}.navigation.budget");
-        return new NavSetup(build, budget, []);
+        var grids = scene.Each<NavigationGridComponent>().Select(item => new NavGridParams(item.Component.Name, item.Component.Cell, item.Component.Portal)).OrderBy(grid => grid.Name, StringComparer.Ordinal).ToImmutableArray();
+        return new NavSetup(build, budget, []) { Grids = grids };
     }
 
     /// <summary>Throws unless the walkers are existing creatures in increasing order (so one per creature at most).</summary>
@@ -69,6 +76,20 @@ public sealed record NavSetup(NavBuildParams Build, NavBudgetParams Budget, Immu
         {
             if (Walkers[k] < 0 || Walkers[k] >= creatureCount || (k > 0 && Walkers[k] <= Walkers[k - 1]))
                 throw new FormatException($"nav walker {k}: creature must be an existing creature, walkers in increasing creature order");
+        }
+        ValidateGrids(Grids);
+    }
+
+    internal static void ValidateGrids(IReadOnlyList<NavGridParams> grids)
+    {
+        if (grids.Count > MaxGrids)
+            throw new FormatException($"navigation_grid: at most {MaxGrids}");
+        for (var k = 0; k < grids.Count; k++)
+        {
+            if (!NavGridParams.IsValidName(grids[k].Name) || grids[k].Name == NavGrid.MainName)
+                throw new FormatException($"navigation_grid: name '{grids[k].Name}' must be 1..32 lowercase letters, digits or '_', and not {NavGrid.MainName}");
+            if (k > 0 && string.CompareOrdinal(grids[k - 1].Name, grids[k].Name) >= 0)
+                throw new FormatException($"navigation_grid: name '{grids[k].Name}' is there twice or out of order");
         }
     }
 }
@@ -88,6 +109,11 @@ public sealed class NavWalker
         HomeUp = homeUp;
         Field = field;
     }
+
+    /// <summary>The graph, and its version, <see cref="Field"/> is on.</summary>
+    internal NavGraph? Graph { get; set; }
+
+    internal int GraphVersion { get; set; }
 
     public Handle Creature { get; }
 
@@ -127,8 +153,8 @@ internal sealed record FieldRecord(NavNode Goal, NavNode Anchor, int Ahead, long
 }
 
 /// <summary>
-/// Navigation of a <see cref="CreatureField"/> (S8), mechanism only: the <see cref="NavGraph"/> of the chunks the
-/// simulation reads at the moment, a <see cref="NavProfile"/> per body plan, the <see cref="NavWalker"/>s and the per-tick
+/// Navigation of a <see cref="CreatureField"/> (S8), mechanism only: one or more <see cref="NavGrid"/>s with the chunks the
+/// simulation reads at the moment, a <see cref="NavProfile"/> per body plan on the plan's grid, the <see cref="NavWalker"/>s and the per-tick
 /// search budget. On a <see cref="Terrain"/> the chunks are all there from the start. In a streamed world a chunk is
 /// attached in the tick its cell is active in the state of the <see cref="WorldStream"/> and leaves with it
 /// (<see cref="Sync"/>); it is built ahead on other threads while the cell is still requested, and the tick waits for a
@@ -142,7 +168,7 @@ internal sealed record FieldRecord(NavNode Goal, NavNode Anchor, int Ahead, long
 /// </summary>
 public sealed class NavSystem
 {
-    private const string SlotPrefix = NavSetup.Prefix + "slot.";
+    private const string SlotPrefix = "slot.";
     private const int CachedTerrains = 16;
     // Chunk length in voxels of a streamed world that is not connected yet (NavSetup.FromScene checks with the same).
     private const int StreamedChunkVoxels = 64;
@@ -153,22 +179,18 @@ public sealed class NavSystem
     private readonly NavWalker?[] _byCreature;
     private readonly NavProfile[] _profiles;
     private readonly bool[] _walkerPlans;
+    private readonly NavGrid[] _planGrids;
     private readonly bool _streamed;
-    private readonly Dictionary<CellId, Task<NavChunk>> _building = [];
-    // Cells whose chunk has no node; a pure function of the level, so not state. They take no slot.
-    private readonly HashSet<CellId> _empty = [];
     private readonly List<CellId> _leaving = [];
     private readonly List<NavChunk> _arriving = [];
-    private List<(int Slot, CellId Cell, ulong Hash)>? _recordedSlots;
-    private INavGeometry? _geometry;
 
-    private NavSystem(NavBuildParams build, NavBudgetParams budget, bool streamed, int capacity, ImmutableArray<NavWalker> walkers, NavProfile[] profiles, NavGraph graph)
+    private NavSystem(ImmutableArray<NavGrid> grids, NavBudgetParams budget, bool streamed, int capacity, ImmutableArray<NavWalker> walkers, NavProfile[] profiles, NavGrid[] planGrids)
     {
-        Build = build;
+        Grids = grids;
         Budget = budget;
         _streamed = streamed;
         _profiles = profiles;
-        Graph = graph;
+        _planGrids = planGrids;
         Walkers = walkers;
         _byCreature = new NavWalker?[capacity];
         _walkerPlans = new bool[profiles.Length];
@@ -179,11 +201,14 @@ public sealed class NavSystem
         }
     }
 
-    /// <summary>The chunks the simulation reads now. Empty in a streamed world before its first step.</summary>
-    public NavGraph Graph { get; private set; }
+    /// <summary>The main grid, then the others by name.</summary>
+    public ImmutableArray<NavGrid> Grids { get; }
 
-    /// <summary>The build parameters; in a streamed world <see cref="NavBuildParams.Chunk"/> is the stream's cell once the world is connected.</summary>
-    public NavBuildParams Build { get; private set; }
+    /// <summary>The graph of the main grid. A creature may use another one: <see cref="GridOf"/>.</summary>
+    public NavGraph Graph => Grids[0].Graph;
+
+    /// <summary>The build parameters of the main grid.</summary>
+    public NavBuildParams Build => Grids[0].Build;
 
     public NavBudgetParams Budget { get; }
 
@@ -199,7 +224,7 @@ public sealed class NavSystem
     public int ChunksBuilt { get; private set; }
 
     /// <summary>Chunks being built ahead for cells that are requested. Not state.</summary>
-    public int ChunksBuilding => _building.Count;
+    public int ChunksBuilding => Grids.Sum(grid => grid.Building.Count);
 
     /// <summary>The walker of creature <paramref name="creature"/>, or null (also when the handle is stale).</summary>
     public NavWalker? WalkerOf(Handle creature)
@@ -215,6 +240,53 @@ public sealed class NavSystem
     /// <summary>What navigation derives for body plan <paramref name="plan"/>.</summary>
     public NavProfile Profile(int plan) => _profiles[plan];
 
+    /// <summary>The grid creatures of body plan <paramref name="plan"/> find their way on; their nodes are nodes of its graph.</summary>
+    public NavGrid GridOf(int plan) => _planGrids[plan];
+
+    /// <summary>The grid <paramref name="walker"/> finds its way on.</summary>
+    public NavGrid GridOf(NavWalker walker) => _planGrids[walker.PlanIndex];
+
+    /// <summary>
+    /// The node of its grid a creature of body plan <paramref name="plan"/> should go to for the surface at
+    /// <paramref name="position"/>: the nearest one it is not too wide for, or, when there is none within two voxels, the
+    /// nearest one (it then finds no way there). <paramref name="up"/> as in <see cref="NavGraph.Nearest"/>.
+    /// </summary>
+    public NavNode NodeFor(int plan, Vector3 position, Vector3 up) => GridOf(plan).Graph.NearestFor(Costs(plan), position, up);
+
+    /// <summary>
+    /// <paramref name="node"/>, a node of the grid of body plan <paramref name="from"/>, for a creature of body plan
+    /// <paramref name="plan"/>: the node itself when it is of the same grid and wide enough, else <see cref="NodeFor"/> its place.
+    /// </summary>
+    public NavNode Translate(int from, NavNode node, int plan)
+    {
+        var graph = GridOf(from).Graph;
+        if (!graph.Contains(node) || (GridOf(plan) == GridOf(from) && Costs(plan).Fits(graph.Clearance(node))))
+            return node;
+        return NodeFor(plan, graph.Position(node), graph.Normal(node));
+    }
+
+    /// <summary>Whether body plan <paramref name="index"/> may become <paramref name="plan"/> while the world runs: it stays on its grid, where it is not too big.</summary>
+    internal bool Accepts(int index, CreaturePlan plan) => GridOf(index).Name == plan.NavGrid && plan.NavRadius <= GridOf(index).MaxRadius;
+
+    // The grid a plan names, which must be there and be coarse enough for the body.
+    private static NavGrid Choose(ImmutableArray<NavGrid> grids, CreaturePlan plan)
+    {
+        var grid = grids.FirstOrDefault(grid => grid.Name == plan.NavGrid) ?? throw new FormatException($"creature plan '{plan.Name}': nav.grid = {plan.NavGrid}, but the scene has no navigation_grid of that name (it has {string.Join(", ", grids.Select(grid => grid.Name))})");
+        if (plan.NavRadius > grid.MaxRadius)
+            throw new FormatException($"creature plan '{plan.Name}': nav.radius = {ParamWriter.FormatFloat(plan.NavRadius)} m is more than the grid '{grid.Name}' can tell apart ({ParamWriter.FormatFloat(grid.MaxRadius)} m, {NavClearance.MaxVoxels} voxels); give it a navigation_grid with larger cells");
+        return grid;
+    }
+
+    // The main grid and the others over it.
+    private static ImmutableArray<NavGrid> MakeGrids(NavBuildParams build, IReadOnlyList<NavGridParams> others)
+    {
+        var grids = ImmutableArray.CreateBuilder<NavGrid>(others.Count + 1);
+        grids.Add(new NavGrid(NavGrid.MainName, build));
+        foreach (var other in others)
+            grids.Add(new NavGrid(other.Name, other.Over(build)));
+        return grids.MoveToImmutable();
+    }
+
     /// <param name="terrain">Null: a streamed world, whose chunks come with its cells.</param>
     /// <param name="slots">Holds one creature per spawn, in spawn order.</param>
     /// <param name="bodies">Their bodies by slot.</param>
@@ -223,17 +295,23 @@ public sealed class NavSystem
         setup.Validate(slots.Count);
         // A streamed world replaces the scene's chunk length by its cell when it is connected (Bind). Until then the
         // state holds a length that is valid whatever the scene wrote, so a state exported before the first step reads back.
-        var build = terrain == null ? setup.Build with { Chunk = setup.Build.Cell * StreamedChunkVoxels } : setup.Build;
-        build.Validate("navigation");
-        var profiles = plans.Select(plan => new NavProfile(new NavCostTable(plan, build.Cell))).ToArray();
-        var graph = new NavGraph(build.Cell, build.ChunkVoxels);
+        var grids = MakeGrids(setup.Build, setup.Grids);
+        foreach (var grid in grids)
+        {
+            if (terrain == null)
+                grid.Build = grid.Build with { Chunk = grid.Build.Cell * StreamedChunkVoxels };
+            grid.Build.Validate(LabelOf(grid));
+            grid.Graph = new NavGraph(grid.Build.Cell, grid.Build.ChunkVoxels);
+        }
+        var planGrids = plans.Select(plan => Choose(grids, plan)).ToArray();
+        var profiles = plans.Select((plan, i) => new NavProfile(new NavCostTable(plan, planGrids[i].Build.Cell))).ToArray();
         var walkers = ImmutableArray.CreateBuilder<NavWalker>(setup.Walkers.Length);
         foreach (var index in setup.Walkers)
-            walkers.Add(NewWalker(slots.HandleAt(index), bodies[index]!, graph, profiles));
-        var nav = new NavSystem(build, setup.Budget, terrain == null, slots.Capacity, walkers.MoveToImmutable(), profiles, graph);
+            walkers.Add(NewWalker(slots.HandleAt(index), bodies[index]!, planGrids, profiles));
+        var nav = new NavSystem(grids, setup.Budget, terrain == null, slots.Capacity, walkers.MoveToImmutable(), profiles, planGrids);
         if (terrain == null)
             return nav;
-        nav.Bind(Geometry(terrain, build));
+        nav.BindAll(terrain);
         foreach (var walker in nav.Walkers)
         {
             if (walker.Home.IsNone)
@@ -242,7 +320,11 @@ public sealed class NavSystem
         return nav;
     }
 
-    private static NavWalker NewWalker(Handle handle, Creature creature, NavGraph graph, NavProfile[] profiles) => new(handle, creature.PlanIndex, creature.Chunks[0].Position, creature.Up, new PathField(graph, profiles[creature.PlanIndex]));
+    private static string LabelOf(NavGrid grid) => grid.Name == NavGrid.MainName ? "navigation" : $"navigation_grid {grid.Name}";
+
+    private static NavWalker NewWalker(Handle handle, Creature creature, NavGrid[] planGrids, NavProfile[] profiles) => NewWalker(handle, creature.PlanIndex, creature.Chunks[0].Position, creature.Up, planGrids[creature.PlanIndex].Graph, profiles);
+
+    private static NavWalker NewWalker(Handle handle, int plan, Vector3 home, Vector3 homeUp, NavGraph graph, NavProfile[] profiles) => new(handle, plan, home, homeUp, new PathField(graph, profiles[plan])) { Graph = graph, GraphVersion = graph.Version };
 
     /// <summary>
     /// Serial, at the end of a tick: the creature came into the world and finds its way from now on. One that does not stand
@@ -250,8 +332,8 @@ public sealed class NavSystem
     /// </summary>
     internal void AddWalker(Handle handle, Creature creature)
     {
-        var walker = NewWalker(handle, creature, Graph, _profiles);
-        walker.Home = Graph.Nearest(walker.HomePosition, walker.HomeUp);
+        var walker = NewWalker(handle, creature, _planGrids, _profiles);
+        walker.Home = NodeFor(walker.PlanIndex, walker.HomePosition, walker.HomeUp);
         _byCreature[handle.Index] = walker;
         if (_walkerPlans[creature.PlanIndex])
             return;
@@ -270,42 +352,45 @@ public sealed class NavSystem
 
     internal void WalkersChanged() => Walkers = [.. _byCreature.OfType<NavWalker>()];
 
-    private static TerrainNavGeometry Geometry(Terrain terrain, NavBuildParams build)
+    private void BindAll(Terrain terrain)
     {
         var (vertices, indices) = terrain.BuildMesh();
-        return new TerrainNavGeometry(vertices, indices, build);
+        foreach (var grid in Grids)
+            Bind(grid, new TerrainNavGeometry(vertices, indices, grid.Build));
+        GraphsChanged();
     }
 
-    // Connects the geometry. A system read from state then gets the chunks its slot table names; a new one on a
-    // terrain gets them all; a new one in a streamed world gets them cell by cell (Sync).
-    private void Bind(INavGeometry geometry)
+    // Connects the geometry. A system read from state then gets the chunks its slot tables name; a new one on a
+    // terrain gets them all; a new one in a streamed world gets them cell by cell (Sync). Followed by GraphsChanged.
+    private void Bind(NavGrid grid, INavGeometry geometry)
     {
-        _geometry = geometry;
+        grid.Geometry = geometry;
         if (_streamed)
         {
-            Build = Build with { Chunk = geometry.ChunkSize };
-            Build.Validate("navigation (in a streamed world a chunk is a cell of the stream)");
+            grid.Build = grid.Build with { Chunk = geometry.ChunkSize };
+            grid.Build.Validate($"{LabelOf(grid)} (in a streamed world a chunk is a cell of the stream)");
+            // A voxel of the margin must still find the surfaces around it in the cells next to its own.
+            if (!(geometry.Range >= NavChunkBuilder.Margin * grid.Build.Cell))
+                throw new FormatException($"{LabelOf(grid)}: a stream cell must be at least {2 * NavChunkBuilder.Margin} voxels long (stream.cell = {ParamWriter.FormatFloat(geometry.ChunkSize)}, cell = {ParamWriter.FormatFloat(grid.Build.Cell)})");
         }
-        Graph = new NavGraph(Build.Cell, Build.ChunkVoxels);
-        var build = Build;
-        if (_recordedSlots is { } recorded)
+        var graph = grid.Graph = new NavGraph(grid.Build.Cell, grid.Build.ChunkVoxels);
+        if (grid.RecordedSlots is { } recorded)
         {
-            var chunks = BuildAll(recorded.Select(slot => slot.Cell).ToArray(), geometry, build);
+            var chunks = BuildAll(recorded.Select(slot => slot.Cell).ToArray(), geometry, grid.Build);
             for (var k = 0; k < recorded.Count; k++)
             {
                 if (chunks[k].ContentHash != recorded[k].Hash)
-                    throw new FormatException($"state: {SlotPrefix}{recorded[k].Slot} names chunk {recorded[k].Cell} as {ParamWriter.FormatHex(recorded[k].Hash)}, but the level gives {ParamWriter.FormatHex(chunks[k].ContentHash)}: the state was recorded with other geometry or another navigation build");
-                Graph.Restore(recorded[k].Slot, chunks[k]);
+                    throw new FormatException($"state: {PrefixOf(Grids.IndexOf(grid))}{SlotPrefix}{recorded[k].Slot} names chunk {recorded[k].Cell} as {ParamWriter.FormatHex(recorded[k].Hash)}, but the level gives {ParamWriter.FormatHex(chunks[k].ContentHash)}: the state was recorded with other geometry or another navigation build");
+                graph.Restore(recorded[k].Slot, chunks[k]);
             }
-            Graph.Relink();
+            graph.Relink();
         }
         else if (geometry is TerrainNavGeometry terrain)
         {
             // Chunks without a node (the air over flat ground) take no slot.
-            Graph.Change([], [.. BuildAll([.. terrain.Cells], geometry, build).Where(chunk => chunk.NodeCount > 0)]);
+            graph.Change([], [.. BuildAll([.. terrain.Cells], geometry, grid.Build).Where(chunk => chunk.NodeCount > 0)]);
         }
-        _recordedSlots = null;
-        GraphChanged();
+        grid.RecordedSlots = null;
     }
 
     private NavChunk[] BuildAll(CellId[] cells, INavGeometry geometry, NavBuildParams build)
@@ -353,86 +438,104 @@ public sealed class NavSystem
     {
         if (!_streamed)
             return false;
-        if (_geometry == null)
+        if (Grids[0].Geometry == null)
         {
             if (stream.Source is not { } source)
                 return false;
-            Bind(new StreamNavGeometry(source, NavChunkBuilder.Margin, Build.Cell));
+            foreach (var grid in Grids)
+                Bind(grid, new StreamNavGeometry(source, NavChunkBuilder.Margin, grid.Build.Cell));
+            GraphsChanged();
         }
-        var geometry = _geometry!;
-        var build = Build;
+        var changed = false;
+        foreach (var grid in Grids)
+            changed |= Sync(grid, stream);
+        if (changed)
+            GraphsChanged();
+        return changed;
+    }
+
+    private bool Sync(NavGrid grid, WorldStream stream)
+    {
+        var graph = grid.Graph;
+        var geometry = grid.Geometry!;
+        var build = grid.Build;
         _leaving.Clear();
         _arriving.Clear();
-        foreach (var cell in Graph.Slots.Select(pair => pair.Key))
+        foreach (var cell in graph.Slots.Select(pair => pair.Key))
         {
             if (!(stream.Cells.TryGetValue(cell, out var state) && state.Phase == CellPhase.Active))
                 _leaving.Add(cell);
         }
         foreach (var (cell, state) in stream.Cells)
         {
-            if (state.Phase == CellPhase.Released || Graph.SlotOf(cell) >= 0 || _building.ContainsKey(cell) || _empty.Contains(cell) || !geometry.Contains(cell))
+            if (state.Phase == CellPhase.Released || graph.SlotOf(cell) >= 0 || grid.Building.ContainsKey(cell) || grid.Empty.Contains(cell) || !geometry.Contains(cell))
                 continue;
             // Work that is collected ticks later cannot go through WorkerPool.Run, which blocks its caller. It runs on the system
             // thread pool, outside the CPU budget; whether that stays is open (docs/性能与资源设计.md, section 8).
 #pragma warning disable RS0030
-            _building.Add(cell, Task.Run(() => NavChunkBuilder.Build(cell, build, geometry)));
+            grid.Building.Add(cell, Task.Run(() => NavChunkBuilder.Build(cell, build, geometry)));
 #pragma warning restore RS0030
             ChunksBuilt++;
         }
-        foreach (var cell in _building.Keys.ToArray())
+        foreach (var cell in grid.Building.Keys.ToArray())
         {
             if (!stream.Cells.TryGetValue(cell, out var state) || state.Phase == CellPhase.Released)
-                _building.Remove(cell);
+                grid.Building.Remove(cell);
         }
         foreach (var (cell, state) in stream.Cells)
         {
-            if (state.Phase != CellPhase.Active || !_building.Remove(cell, out var task))
+            if (state.Phase != CellPhase.Active || !grid.Building.Remove(cell, out var task))
                 continue;
             // The tick waits for a chunk that is not ready: when it arrives is decided by the state alone.
             var chunk = task.GetAwaiter().GetResult();
             if (chunk.NodeCount > 0)
                 _arriving.Add(chunk);
             else
-                _empty.Add(cell);
+                grid.Empty.Add(cell);
         }
-        if (!Graph.Change(_leaving, _arriving))
-            return false;
-        GraphChanged();
-        return true;
+        return graph.Change(_leaving, _arriving);
     }
 
-    // The chunk set is new: tables per plan follow, every field starts over (or is replayed from its record).
-    private void GraphChanged()
+    // Chunk sets are new: tables per plan follow, every field on a graph that changed starts over (or is replayed from its record).
+    private void GraphsChanged()
     {
         for (var plan = 0; plan < _profiles.Length; plan++)
-        {
-            for (var slot = 0; slot < NavNode.MaxSlots; slot++)
-                _profiles[plan].Set(slot, Graph.Chunk(slot), _walkerPlans[plan]);
-        }
+            Fill(plan);
         foreach (var walker in Walkers)
         {
+            var graph = GridOf(walker.PlanIndex).Graph;
+            if (walker.GraphVersion == graph.Version && walker.Graph == graph)
+                continue;
+            walker.Graph = graph;
+            walker.GraphVersion = graph.Version;
             var profile = _profiles[walker.PlanIndex];
             if (walker.Record is { } record)
-                walker.Field = PathField.Restore(Graph, profile, record.PreviousGoal, record.PreviousAnchor, record.PreviousAhead, record.PreviousPops, record.Goal, record.Anchor, record.Ahead, record.Pops);
+                walker.Field = PathField.Restore(graph, profile, record.PreviousGoal, record.PreviousAnchor, record.PreviousAhead, record.PreviousPops, record.Goal, record.Anchor, record.Ahead, record.Pops);
             else
-                walker.Field.Reset(Graph, profile);
+                walker.Field.Reset(graph, profile);
             walker.Record = null;
-            walker.Home = Graph.Nearest(walker.HomePosition, walker.HomeUp);
+            walker.Home = NodeFor(walker.PlanIndex, walker.HomePosition, walker.HomeUp);
             walker.At = NavNode.None;
         }
+    }
+
+    private void Fill(int plan)
+    {
+        var graph = GridOf(plan).Graph;
+        for (var slot = 0; slot < NavNode.MaxSlots; slot++)
+            _profiles[plan].Set(slot, graph.Chunk(slot), _walkerPlans[plan]);
     }
 
     /// <summary>A body plan was replaced (hot reload): its costs are recompiled and the fields computed with the old ones are dropped.</summary>
     internal void PlanChanged(int index, CreaturePlan plan)
     {
-        var profile = _profiles[index] = new NavProfile(new NavCostTable(plan, Build.Cell));
-        for (var slot = 0; slot < NavNode.MaxSlots; slot++)
-            profile.Set(slot, Graph.Chunk(slot), _walkerPlans[index]);
+        var profile = _profiles[index] = new NavProfile(new NavCostTable(plan, GridOf(index).Build.Cell));
+        Fill(index);
         foreach (var walker in Walkers)
         {
             if (walker.PlanIndex != index)
                 continue;
-            walker.Field.Reset(Graph, profile);
+            walker.Field.Reset(GridOf(index).Graph, profile);
             walker.Record = null;
         }
     }
@@ -442,7 +545,7 @@ public sealed class NavSystem
     {
         if (_byCreature[slot] is not { } walker)
             return;
-        walker.Field.Reset(Graph, _profiles[walker.PlanIndex]);
+        walker.Field.Reset(GridOf(walker.PlanIndex).Graph, _profiles[walker.PlanIndex]);
         walker.Record = null;
         walker.At = NavNode.None;
         walker.Request = 0;
@@ -458,9 +561,9 @@ public sealed class NavSystem
     /// </summary>
     public void Seek(NavWalker walker, Creature creature, NavNode desired)
     {
-        var graph = Graph;
+        var graph = GridOf(walker.PlanIndex).Graph;
         var field = walker.Field;
-        var at = walker.At = graph.Nearest(creature.Chunks[0].Position, creature.Up);
+        var at = walker.At = NodeFor(walker.PlanIndex, creature.Chunks[0].Position, creature.Up);
         if (!graph.Contains(desired))
             desired = NavNode.None;
         if (!desired.IsNone && creature.Plan.NavRequireReturn && !walker.Home.IsNone && !_profiles[creature.PlanIndex].Reachability(graph).RoundTrip(walker.Home, desired))
@@ -539,13 +642,14 @@ public sealed class NavSystem
         var goal = walker.Field.Goal;
         if (goal.IsNone || walker.At.IsNone)
             return false;
-        return walker.At == goal || (Vector3.Distance(creature.Chunks[0].Position, Graph.Position(goal)) < radius && Vector3.Dot(Graph.Normal(goal), creature.Up) > 0.5f);
+        var graph = GridOf(walker.PlanIndex).Graph;
+        return walker.At == goal || (Vector3.Distance(creature.Chunks[0].Position, graph.Position(goal)) < radius && Vector3.Dot(graph.Normal(goal), creature.Up) > 0.5f);
     }
 
     /// <summary>Per creature: the wish along the field, a little ahead, in the plane the body stands on; zero without a goal or a way.</summary>
     public Vector3 Steer(NavWalker walker, Creature creature)
     {
-        var graph = Graph;
+        var graph = GridOf(walker.PlanIndex).Graph;
         var field = walker.Field;
         var at = walker.At;
         if (field.Goal.IsNone || at.IsNone)
@@ -558,7 +662,7 @@ public sealed class NavSystem
         var node = at;
         if (!field.Walkable(at))
         {
-            node = Rejoin(field, Costs(creature.PlanIndex), at);
+            node = Rejoin(graph, field, Costs(creature.PlanIndex), at);
             if (node.IsNone)
                 return Vector3.Zero;
         }
@@ -594,15 +698,15 @@ public sealed class NavSystem
     }
 
     /// <summary>The neighbor of <paramref name="at"/> the field covers that is cheapest to continue from, or none.</summary>
-    private NavNode Rejoin(PathField field, NavCostTable costs, NavNode at)
+    private static NavNode Rejoin(NavGraph graph, PathField field, NavCostTable costs, NavNode at)
     {
         var best = NavNode.None;
         var bestCost = long.MaxValue;
-        var count = Graph.EdgeCount(at);
+        var count = graph.EdgeCount(at);
         for (var k = 0; k < count; k++)
         {
-            var edge = Graph.Edge(at, k);
-            var step = costs.EdgeCost(Graph, at, edge);
+            var edge = graph.Edge(at, k);
+            var step = costs.EdgeCost(graph, at, edge);
             if (step < 0 || !field.Covers(edge.Target) || step + field.Cost(edge.Target) >= bestCost)
                 continue;
             best = edge.Target;
@@ -613,19 +717,22 @@ public sealed class NavSystem
 
     private static Vector3 Direction(Vector3 value) => value.LengthSquared() < 1e-10f ? Vector3.Zero : Vector3.Normalize(value);
 
+    // The main grid keeps the keys it had alone; the others are nav.grid.1 and up.
+    private static string PrefixOf(int grid) => grid == 0 ? NavSetup.Prefix : $"{NavSetup.Prefix}grid.{grid}.";
+
     internal void Write(ParamWriter writer)
     {
-        Build.Write(writer, NavSetup.Prefix);
         Budget.Write(writer, NavSetup.Prefix + "budget.");
-        if (_recordedSlots is { } recorded)
+        writer.Set(NavSetup.Prefix + "grid_count", Grids.Length - 1);
+        for (var k = 0; k < Grids.Length; k++)
         {
-            foreach (var (slot, cell, hash) in recorded)
-                writer.Set(SlotPrefix + slot.ToString(CultureInfo.InvariantCulture), $"{cell} {ParamWriter.FormatHex(hash)}");
-        }
-        else
-        {
-            foreach (var (cell, slot) in Graph.Slots)
-                writer.Set(SlotPrefix + slot.ToString(CultureInfo.InvariantCulture), $"{cell} {ParamWriter.FormatHex(Graph.Chunk(slot)!.ContentHash)}");
+            var grid = Grids[k];
+            var prefix = PrefixOf(k);
+            if (k > 0)
+                writer.Set(prefix + "name", grid.Name);
+            grid.Build.Write(writer, prefix);
+            foreach (var (slot, cell, hash) in grid.RecordedSlots ?? grid.Graph.Slots.Select(pair => (pair.Value, pair.Key, grid.Graph.Chunk(pair.Value)!.ContentHash)))
+                writer.Set(prefix + SlotPrefix + slot.ToString(CultureInfo.InvariantCulture), $"{cell} {ParamWriter.FormatHex(hash)}");
         }
         writer.Set(NavSetup.Prefix + "walker_count", Walkers.Length);
         for (var k = 0; k < Walkers.Length; k++)
@@ -667,24 +774,27 @@ public sealed class NavSystem
     /// </summary>
     internal static NavSystem Read(ParamReader reader, Terrain? terrain, IReadOnlyList<CreaturePlan> plans, SlotTable creatures, Creature?[] bodies)
     {
-        var build = NavBuildParams.Read(reader, NavSetup.Prefix);
-        var budget = NavBudgetParams.Read(reader, NavSetup.Prefix + "budget.");
-        var slots = new List<(int Slot, CellId Cell, ulong Hash)>();
-        foreach (var key in reader.Keys.Where(key => key.StartsWith(SlotPrefix, StringComparison.Ordinal)))
+        var gridCount = reader.GetInt32(NavSetup.Prefix + "grid_count");
+        if (gridCount is < 0 or > NavSetup.MaxGrids)
+            throw new FormatException($"state: {NavSetup.Prefix}grid_count must be 0..{NavSetup.MaxGrids}");
+        var others = new List<NavGridParams>(gridCount);
+        var made = ImmutableArray.CreateBuilder<NavGrid>(gridCount + 1);
+        for (var k = 0; k <= gridCount; k++)
         {
-            var parts = reader.GetString(key).Split(' ');
-            if (!int.TryParse(key.AsSpan(SlotPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var slot) || slot >= NavNode.MaxSlots || parts.Length != 2 || !CellId.TryParse(parts[0], out var cell) || !parts[1].StartsWith("0x", StringComparison.Ordinal) || !ulong.TryParse(parts[1].AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hash))
-                throw new FormatException($"key '{reader.Prefix}{key}' must be {SlotPrefix}<slot> = <x>_<y>_<z> 0x<chunk hash>");
-            slots.Add((slot, cell, hash));
+            var name = k == 0 ? NavGrid.MainName : reader.GetString(PrefixOf(k) + "name");
+            var build = NavBuildParams.Read(reader, PrefixOf(k));
+            if (k > 0)
+                others.Add(new NavGridParams(name, build.Cell, build.Portal));
+            made.Add(new NavGrid(name, build) { RecordedSlots = ReadSlots(reader, PrefixOf(k) + SlotPrefix) });
         }
-        slots.Sort((a, b) => a.Slot.CompareTo(b.Slot));
-        if (slots.Select(slot => slot.Slot).Distinct().Count() != slots.Count || slots.Select(slot => slot.Cell).Distinct().Count() != slots.Count)
-            throw new FormatException($"state: {SlotPrefix}* names a slot or a cell twice");
+        NavSetup.ValidateGrids(others);
+        var grids = made.MoveToImmutable();
+        var budget = NavBudgetParams.Read(reader, NavSetup.Prefix + "budget.");
         var count = reader.GetInt32(NavSetup.Prefix + "walker_count");
         if (count < 0 || count > creatures.Count)
             throw new FormatException($"state: {NavSetup.Prefix}walker_count must be 0..{creatures.Count}");
-        var profiles = plans.Select(plan => new NavProfile(new NavCostTable(plan, build.Cell))).ToArray();
-        var graph = new NavGraph(build.Cell, build.ChunkVoxels);
+        var planGrids = plans.Select(plan => Choose(grids, plan)).ToArray();
+        var profiles = plans.Select((plan, i) => new NavProfile(new NavCostTable(plan, planGrids[i].Build.Cell))).ToArray();
         var walkers = ImmutableArray.CreateBuilder<NavWalker>(count);
         for (var k = 0; k < count; k++)
         {
@@ -692,18 +802,33 @@ public sealed class NavSystem
             if (!Handle.TryParse(reader.GetString(prefix + "creature"), out var creature) || !creatures.IsAlive(creature) || (k > 0 && creature.Index <= walkers[k - 1].Creature.Index))
                 throw new FormatException($"state: {reader.Prefix}{prefix}creature must be the handle of a creature that is alive, walkers in slot order");
             var plan = bodies[creature.Index]!.PlanIndex;
-            var walker = new NavWalker(creature, plan, TerrainDesc.ReadVector(reader, prefix + "home"), TerrainDesc.ReadVector(reader, prefix + "home_up"), new PathField(graph, profiles[plan]))
-            {
-                Pending = reader.GetInt32(prefix + "request"),
-                Record = new FieldRecord(ReadNode(reader, prefix + "field.goal", true), ReadNode(reader, prefix + "field.anchor", true), reader.GetInt32(prefix + "field.ahead"), reader.GetInt64(prefix + "field.pops"), ReadNode(reader, prefix + "field.previous_goal", true), ReadNode(reader, prefix + "field.previous_anchor", true), reader.GetInt32(prefix + "field.previous_ahead"), reader.GetInt64(prefix + "field.previous_pops")),
-            };
+            var walker = NewWalker(creature, plan, TerrainDesc.ReadVector(reader, prefix + "home"), TerrainDesc.ReadVector(reader, prefix + "home_up"), planGrids[plan].Graph, profiles);
+            walker.Pending = reader.GetInt32(prefix + "request");
+            walker.Record = new FieldRecord(ReadNode(reader, prefix + "field.goal", true), ReadNode(reader, prefix + "field.anchor", true), reader.GetInt32(prefix + "field.ahead"), reader.GetInt64(prefix + "field.pops"), ReadNode(reader, prefix + "field.previous_goal", true), ReadNode(reader, prefix + "field.previous_anchor", true), reader.GetInt32(prefix + "field.previous_ahead"), reader.GetInt64(prefix + "field.previous_pops"));
             if (walker.Pending < 0)
                 throw new FormatException($"state: {prefix}request must not be negative");
             walkers.Add(walker);
         }
-        var nav = new NavSystem(build, budget, terrain == null, creatures.Capacity, walkers.MoveToImmutable(), profiles, graph) { _recordedSlots = slots };
+        var nav = new NavSystem(grids, budget, terrain == null, creatures.Capacity, walkers.MoveToImmutable(), profiles, planGrids);
         if (terrain != null)
-            nav.Bind(Geometry(terrain, build));
+            nav.BindAll(terrain);
         return nav;
+    }
+
+    // A slot table, by slot.
+    private static List<(int Slot, CellId Cell, ulong Hash)> ReadSlots(ParamReader reader, string prefix)
+    {
+        var slots = new List<(int Slot, CellId Cell, ulong Hash)>();
+        foreach (var key in reader.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
+        {
+            var parts = reader.GetString(key).Split(' ');
+            if (!int.TryParse(key.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var slot) || slot >= NavNode.MaxSlots || parts.Length != 2 || !CellId.TryParse(parts[0], out var cell) || !parts[1].StartsWith("0x", StringComparison.Ordinal) || !ulong.TryParse(parts[1].AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hash))
+                throw new FormatException($"key '{reader.Prefix}{key}' must be {prefix}<slot> = <x>_<y>_<z> 0x<chunk hash>");
+            slots.Add((slot, cell, hash));
+        }
+        slots.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+        if (slots.Select(slot => slot.Slot).Distinct().Count() != slots.Count || slots.Select(slot => slot.Cell).Distinct().Count() != slots.Count)
+            throw new FormatException($"state: {prefix}* names a slot or a cell twice");
+        return slots;
     }
 }

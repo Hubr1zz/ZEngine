@@ -74,7 +74,7 @@ internal static class Program
                 return ExitCodes.ArgumentError;
             }
             if (options.Headless && content.Creatures != null)
-                return CreatureBurst.Run(options, content.Creatures, content.Settings, content.BakeDirectory(options));
+                return CreatureBurst.Run(options, content.Creatures, content.Scene, content.Stream, content.Settings, content.BakeDirectory(options));
             if (options.Headless)
                 return HeadlessRun.Run(options, content.Scene, camera, content.Settings, content.LoadMs, processStart, content.BakeDirectory(options), game, root);
             return WindowRun.Run(options, content, camera, "ZTestbed", new DevShell(options));

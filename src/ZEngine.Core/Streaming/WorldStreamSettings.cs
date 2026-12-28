@@ -13,6 +13,16 @@ public readonly record struct WorldStreamSettings(float Cell, float ActiveRadius
     public static WorldStreamSettings Default { get; } = new(16f, 8f, 10f, 8f, DefaultActivationTicks);
 
     /// <summary>
+    /// Every cell is active from the first tick and none is ever released, wherever the focus is: a world small enough to
+    /// keep whole (one scene file opened as a world of one region, docs/场景与世界合一.md 2.2). No <c>.world</c> text says so;
+    /// the radii and ticks are then not read.
+    /// </summary>
+    public bool IsResident { get; init; }
+
+    /// <summary>The settings of a world that is kept whole, cut into cells of <paramref name="cell"/> m.</summary>
+    public static WorldStreamSettings Resident(float cell = 16f) => Default with { Cell = cell, IsResident = true };
+
+    /// <summary>
     /// Cells this close to the focus are requested: what must be active around the focus plus the way it can cover before a
     /// request becomes active, so ordinary movement never meets a cell that is not active yet.
     /// </summary>

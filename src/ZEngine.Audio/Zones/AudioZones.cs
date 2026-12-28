@@ -33,8 +33,41 @@ public readonly record struct ReverbZone(string Name, ZoneVolume Volume, ReverbS
 /// </summary>
 public readonly record struct EchoZone(string Name, ZoneVolume Volume, bool Automatic, EchoSettings Echo);
 
-/// <summary>A sound that plays as long as the scene is loaded (an ambient loop).</summary>
-public readonly record struct SoundSource(string Name, string Sound, Vector3 Position);
+/// <summary>A sound that plays as long as the scene is loaded (an ambient loop), unless the game says otherwise (<see cref="AudioSystem.ChangeSource"/>).</summary>
+public readonly record struct SoundSource(string Name, string Sound, Vector3 Position)
+{
+    /// <summary>Plays although the game says nothing about it.</summary>
+    public bool On { get; init; } = true;
+
+    /// <summary>Times the volume of the sound.</summary>
+    public float Volume { get; init; } = 1f;
+
+    /// <summary>Only heard in rain, as loud as the rain (water running off an eave).</summary>
+    public bool FollowsRain { get; init; }
+
+    /// <summary>On a creature or a movable thing: it goes where that goes and is heard whatever region it was written in.</summary>
+    public bool Moves { get; init; }
+
+    /// <summary>What it <see cref="Moves"/> with is a creature: silent once that is gone.</summary>
+    public bool IsOnCreature { get; init; }
+}
+
+/// <summary>Whether the rain is heard from the open or from under a roof.</summary>
+public enum SkyMode
+{
+    /// <summary>Rays upwards tell.</summary>
+    Auto,
+    Open,
+    Roof,
+}
+
+/// <summary>What the region around the listener says about its sound (<see cref="RegionSoundComponent"/>).</summary>
+/// <param name="Music">Track; <see cref="MusicTrack.Default"/> = the mix's (<see cref="AudioMix.Track"/>), <see cref="MusicTrack.None"/> or empty = none.</param>
+/// <param name="Rain">0..1, times the rain.</param>
+public readonly record struct RegionSound(string Music, float Rain, SkyMode Sky)
+{
+    public static RegionSound Default { get; } = new(MusicTrack.Default, 1f, SkyMode.Auto);
+}
 
 /// <summary>Reverbs with a name (docs/音频.md lists what each is meant to sound like); with <see cref="Custom"/> the zone brings its own numbers.</summary>
 public enum ReverbPreset

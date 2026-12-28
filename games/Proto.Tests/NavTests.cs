@@ -164,6 +164,39 @@ public sealed class NavBehaviorTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AWideChaserFollowsASmallTargetFromAGridOfItsOwn()
+    {
+        using var world = NavScenes.Room($"{NavScenes.Chase}\nentity.coarse.navigation_grid.name = big\nentity.coarse.navigation_grid.cell = 0.5\n{NavScenes.Goals((-4f, 3f), (0f, 4.5f), (4.5f, 2f))}", 1, WideHunter);
+        var nav = world.Nav;
+        var (target, chaser) = (world.Field.Creatures[0], world.Field.Creatures[1]);
+        Assert.Equal(["main", "big"], [nav.GridOf(target.PlanIndex).Name, nav.GridOf(chaser.PlanIndex).Name]);
+        var closest = float.MaxValue;
+        for (var i = 0; i < 1500; i++)
+        {
+            world.Step(InputFrame.Neutral(TestGame.Layout));
+            closest = MathF.Min(closest, Vector3.Distance(target.Center, chaser.Center));
+            var goal = nav.Walkers[0].Field.Goal;
+            Assert.True(goal.IsNone || nav.GridOf(chaser.PlanIndex).Graph.Contains(goal));
+        }
+        Assert.True(closest < 1.2f, $"never got closer than {closest:F2} m");
+        var text = world.ExportState();
+        using var imported = TestGame.Import(text);
+        Assert.Equal(text, imported.ExportState());
+    }
+
+    // The hunter gets a body plan of its own: the lizard's, 0.8 m in radius for the navigation, on the grid "big".
+    private static ProtoSetup WideHunter(ProtoSetup setup)
+    {
+        var plans = setup.Field.Plans;
+        var spawns = setup.Field.Spawns;
+        return setup with
+        {
+            Field = setup.Field with { Plans = plans.Add(plans[0] with { Name = "wide", NavRadius = 0.8f, NavGrid = "big" }), Spawns = spawns.SetItem(1, spawns[1] with { Plan = plans.Length }) },
+            Behaviors = setup.Behaviors.Add(setup.Behaviors[0]),
+        };
+    }
+
+    [Fact]
     public void LostTargetBecomesGhostsThatSpreadAlongSurfacesAndVanishWhereSeen()
     {
         // The target (creature 0) climbs over a 1.5 m wall and walks off behind it; the chaser starts 2 m behind.

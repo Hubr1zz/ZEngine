@@ -288,10 +288,12 @@ public sealed class RenderSettings
     public float ProbeAlbedoScale { get; set; } = 1f;
 
     /// <summary>
-    /// The probes follow the lights while the game runs instead of being baked again (probe.realtime = 1, <see cref="RealtimeProbes"/>,
-    /// in a streamed world <see cref="StreamedProbes"/>); the editor shows the bake. Off costs nothing.
+    /// The probes follow the lights while the game runs instead of being baked again (probe.realtime, <see cref="RealtimeProbes"/>,
+    /// in a streamed world <see cref="StreamedProbes"/>): 1 = always, 0 = never, not written (null) = a streamed world turns it
+    /// on once it has something that changes (<see cref="GiWindow.IsWanted"/>), and a scene loaded whole leaves it off. The
+    /// editor shows the bake. Off costs nothing.
     /// </summary>
-    public bool ProbeRealtime { get; set; }
+    public bool? ProbeRealtime { get; set; }
 
     /// <summary>Rays per probe of <see cref="ProbeRealtime"/> (probe.realtime_rays); a streamed world takes <see cref="ProbeRays"/> (<see cref="GiWindow.Rays"/>).</summary>
     public int ProbeRealtimeRays { get; set; } = 128;
@@ -645,7 +647,8 @@ public sealed class RenderSettings
         ProbeBounces = Math.Clamp((int)Finite(file, "probe.bounces", ProbeBounces), 1, 8);
         ProbeSkyRadiance = MathF.Max(Finite(file, "probe.sky_radiance", ProbeSkyRadiance), 0f);
         ProbeAlbedoScale = MathF.Max(Finite(file, "probe.albedo_scale", ProbeAlbedoScale), 0f);
-        ProbeRealtime = Finite(file, "probe.realtime", ProbeRealtime ? 1f : 0f) >= 0.5f;
+        if (file.TryGetFloat("probe.realtime", out var realtime) && float.IsFinite(realtime))
+            ProbeRealtime = realtime >= 0.5f;
         ProbeRealtimeRays = Math.Clamp((int)Finite(file, "probe.realtime_rays", ProbeRealtimeRays), 16, 4096);
         ProbeRealtimeFrames = Math.Clamp((int)Finite(file, "probe.realtime_frames", ProbeRealtimeFrames), 1, 120);
         ProbeVoxelSize = Math.Clamp(Finite(file, "probe.voxel_size", ProbeVoxelSize), 0.05f, 2f);

@@ -51,6 +51,7 @@ entity.upper_lamp.transform.position = -2 5.4 -13
 entity.upper_lamp.transform.rotation = 0 0 0
 entity.upper_lamp.transform.scale = 1 1 1
 entity.upper_lamp.light.bounce_row = none
+entity.upper_lamp.light.changes = 0
 entity.upper_lamp.light.color = 1 0.86 0.68
 entity.upper_lamp.light.follow_sky = 0
 entity.upper_lamp.light.inner_cone = 0

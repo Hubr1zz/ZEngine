@@ -61,7 +61,7 @@ public static class WindowRun
         ParamWatcher? watcher = null;
         if (paramsPath != null)
             watcher = new ParamWatcher(paramsPath, Console.Out);
-        var sceneWatcher = scene.Source == null || stream != null ? null : new SceneWatcher(host, scene);
+        var sceneWatcher = scene.Source == null ? null : new SceneWatcher(host, scene, stream);
         shell?.Attach(new WindowContext { Options = options, Game = game, Root = root, OutDirectory = outDir, Window = window, Gpu = gpu, Target = target, Renderer = renderer, Settings = settings, Atmosphere = content.Atmosphere, ParamsPath = paramsPath, Params = watcher, ApplyParams = ApplyParams, Session = session, Stream = stream });
         using var audio = options.NoAudio || root == null ? null : new AudioHost(host.ContentFolders);
         if (audio != null && scene.Source != null)

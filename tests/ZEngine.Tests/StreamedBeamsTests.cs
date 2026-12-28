@@ -185,5 +185,13 @@ public sealed class StreamedBeamsTests(ITestOutputHelper output) : IDisposable
         live.World.Lights.End();
         live.Settle(InRoom, settings);
         Assert.Equal(0f, live.Probes.BeamShare("a_lamp"));
+
+        // Nearer and turned towards the rooms it shines in: the beam is back though the lamp still stands outside the window
+        // (32 m to either side of the rooms; it reaches 40 m).
+        live.World.Lights.Begin();
+        live.World.Lights.Set("entity.a_lamp", new LightChange { Position = new Vector3(1.5f, 3f, 40f), Direction = new Vector3(0f, 0f, -1f) });
+        live.World.Lights.End();
+        live.Settle(InRoom, settings);
+        Assert.True(live.Probes.BeamShare("a_lamp") > 0f);
     }
 }

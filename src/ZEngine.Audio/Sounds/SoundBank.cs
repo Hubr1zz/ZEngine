@@ -61,6 +61,9 @@ public sealed class SoundBank : IDisposable
 
     public Sound? Find(string name) => _sounds.GetValueOrDefault(name);
 
+    /// <summary>Length of the sound in its own frames; 0 without a device.</summary>
+    internal long LengthOf(Sound sound) => _backend.LengthOf(sound.Sample);
+
     /// <summary>Checks the files; returns true when any sound changed. Touches the disk: call it a few times a second, not every frame.</summary>
     public bool Poll() => Scan(true);
 
@@ -150,7 +153,12 @@ public sealed class SoundBank : IDisposable
             throw source.Error("file", $"names a file that does not exist: {audioPath}");
         try
         {
-            return _backend.DecodeSample(File.ReadAllBytes(audioPath));
+            if (definition.Bus != AudioBus.Music)
+                return _backend.DecodeSample(File.ReadAllBytes(audioPath));
+            // The silence mp3 adds at both ends breaks a loop and the layers of a track apart.
+            if (audioPath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
+                throw new FormatException("music has to be flac or wav");
+            return _backend.StreamSample(File.ReadAllBytes(audioPath));
         }
         catch (FormatException e)
         {

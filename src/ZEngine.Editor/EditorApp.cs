@@ -238,30 +238,31 @@ public sealed partial class EditorApp : IToolsShell, IDisposable
     /// <summary>Adds the game's things to the drawn scene.</summary>
     internal void ShowPlay()
     {
-        if (Document.World != null)
-        {
-            ShowStreamed();
+        if (ShowStreamed())
             return;
-        }
         var scene = View.CopyForPlay();
         _play.Session!.AddTo(scene);
         View.ShowPlay(scene);
         _shownVersion = Document.Version;
     }
 
-    // The world as edited: opened anew, so it waits for the end of a drag.
-    private void ShowStreamed()
+    // The world as edited (a single scene is a world of one region): opened anew, so it waits for the end of a drag.
+    // False when the session does not stream: a scene that is loaded whole.
+    private bool ShowStreamed()
     {
-        _shownStreamed = Document.Composed;
         try
         {
-            if (_play.Session!.OpenStreamed(Document.Composed, Document.World) is { } scene)
-                View.ShowStreamed(scene);
+            if (_play.Session!.OpenStreamed(Document.Composed, Document.World) is not { } scene)
+                return false;
+            _shownStreamed = Document.Composed;
+            View.ShowStreamed(scene);
         }
         catch (Exception e) when (View.IsStreamed && SceneView.IsContentError(e))
         {
+            _shownStreamed = Document.Composed;
             Editor.Say($"画面没有更新：{e.Message}", isProblem: true);
         }
+        return true;
     }
 
     /// <summary>Back to the scene text alone.</summary>

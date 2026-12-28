@@ -8,3 +8,15 @@ audio.volume.interface = 1
 audio.event.creature.foot_down = footstep
 # 漫步的生物歇完起步时会发出 empty.creature.call（EmptyBrain.Call，表现通道的例子）。这个仓库没带叫声，要听到就写：
 # audio.event.empty.creature.call = <sounds/ 里的名字>
+
+# 墙后的声音（第 9.3 节）：完全挡住时只剩 cutoff（Hz）以下，音量乘 volume；fade_seconds 是闷下去和放开各要多久。
+audio.occlusion.cutoff = 900
+audio.occlusion.volume = 0.45
+audio.occlusion.fade_seconds = 0.15
+
+# 雨声（第 9.4 节）：跟着天气的雨量，不用摆放。露天放 open，头顶有遮挡放 roof；音量 = 雨量的 curve 次方，小于 1 时小雨也听得见。
+# 这个仓库没带雨声素材，要听到就把两个循环声放进 sounds/，再打开这四行：
+# audio.rain.open = <sounds/ 里的名字>
+# audio.rain.roof = <sounds/ 里的名字>
+# audio.rain.curve = 0.6
+# audio.rain.fade_seconds = 1.5

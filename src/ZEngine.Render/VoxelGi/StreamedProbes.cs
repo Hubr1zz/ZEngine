@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -9,6 +10,7 @@ namespace ZEngine.Render;
 /// now, less what they gave when baked (probe_delta.wgsl), and the same for what moving things (<see cref="GiObject"/>) take
 /// away and give; where nothing has changed it is exactly the bake, and nothing but the rays of new probes is computed.
 /// Spread over frames like <see cref="RealtimeProbes"/>. Before the window moves, the change fades out where it leaves, so nothing jumps.
+/// What it needs on the GPU is made when the window is first placed (<see cref="GiWindow.IsWanted"/>).
 /// </summary>
 public sealed class StreamedProbes : IDisposable
 {
@@ -41,8 +43,12 @@ public sealed class StreamedProbes : IDisposable
     private readonly GiWindow _window;
     private readonly ProbeWindow _picture;
     private readonly ProbeResources _target;
-    private readonly VoxelGi _gi;
+    private readonly GpuDevice _gpu;
+    private readonly TextWriter _log;
     private readonly GpuSpanTimer? _timer;
+
+    /// <summary>Null until the light is asked for.</summary>
+    private VoxelGi? _gi;
     private readonly List<VoxelGi.Work> _plan = [];
     private readonly List<VoxelGi.Work> _works = [];
 
@@ -90,22 +96,32 @@ public sealed class StreamedProbes : IDisposable
     /// <param name="picture">The window whose textures <paramref name="target"/> holds.</param>
     public StreamedProbes(GpuDevice gpu, GiWindow window, ProbeWindow picture, ProbeResources target, TextWriter log)
     {
+        _gpu = gpu;
+        _log = log;
         _window = window;
         _picture = picture;
         _target = target;
-        _gi = new VoxelGi(gpu, window, target, log);
         if (gpu.HasTimestamps)
             _timer = new GpuSpanTimer(gpu, ["gi"]);
-        log.WriteLine($"gi: real-time probes on around the camera: {_gi.Rays} rays, {window.VoxelSize:0.###} m voxels, {_gi.VideoBytes >> 20} MiB");
+    }
+
+    private VoxelGi Gi => _gi ??= Make();
+
+    private VoxelGi Make()
+    {
+        var started = Stopwatch.GetTimestamp();
+        var gi = new VoxelGi(_gpu, _window, _target, _log);
+        _log.WriteLine($"gi: real-time probes on around the camera: {gi.Rays} rays, {_window.VoxelSize:0.###} m voxels, {gi.VideoBytes >> 20} MiB, made in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+        return gi;
     }
 
     /// <summary>GPU milliseconds of the last frame, when timed.</summary>
     public double Milliseconds { get; private set; }
 
-    public long VideoBytes => _gi.VideoBytes;
+    public long VideoBytes => _gi?.VideoBytes ?? 0;
 
-    /// <summary>Something is still on its way into the picture.</summary>
-    public bool IsBusy => _isUpdating || _isGliding || _isLeaving || _isStale || !_isPlaced || !_window.IsComplete || HasRays;
+    /// <summary>Something is still on its way into the picture; never while the light is not asked for.</summary>
+    public bool IsBusy => _window.IsWanted && (_isUpdating || _isGliding || _isLeaving || _isStale || !_isPlaced || !_window.IsComplete || HasRays);
 
     private bool HasRays => _rays.AsSpan().ContainsAnyExcept(Rays.Known);
 
@@ -135,7 +151,7 @@ public sealed class StreamedProbes : IDisposable
     /// <summary>The picture has the beams of the last update at once.</summary>
     private void ShowBeams()
     {
-        Copy(_gi.Beams, _beamsNow);
+        Copy(Gi.Beams, _beamsNow);
         _glide = 1f;
     }
 
@@ -155,7 +171,7 @@ public sealed class StreamedProbes : IDisposable
 
     /// <summary>The voxels of a tile of the window, joined for its place.</summary>
     /// <returns>Bytes sent to the GPU.</returns>
-    internal int TakeVoxels((int X, int Y, int Z) tile, VoxelTop top) => _gi.WriteTop(BoxWindow.Place(tile), top);
+    internal int TakeVoxels((int X, int Y, int Z) tile, VoxelTop top) => Gi.WriteTop(BoxWindow.Place(tile), top);
 
     /// <summary>Once per frame before the picture is drawn, after the tiles were taken. <paramref name="isWhole"/>: finished at once (headless runs, whose pictures must not depend on time).</summary>
     public void Update(Scene scene, RenderSettings settings, in GiFog fog, Vector3 camera, bool isWhole, bool isTimed)
@@ -180,12 +196,12 @@ public sealed class StreamedProbes : IDisposable
         }
         // Also while the voxels of the new part are loading.
         if (_isDirty && _isShown && !_isGliding)
-            _works.Add(_gi.Show(1f));
+            _works.Add(Gi.Show(1f));
         if (_works.Count == 0)
             return;
         _isDirty = false;
         var timer = isTimed ? _timer : null;
-        _gi.Submit(CollectionsMarshal.AsSpan(_works), timer);
+        Gi.Submit(CollectionsMarshal.AsSpan(_works), timer);
         if (_isGliding && _glideFrames >= Frames(settings))
             (_isGliding, _isShown) = (false, _isLit);
         if (timer == null)
@@ -199,7 +215,7 @@ public sealed class StreamedProbes : IDisposable
     private void Place(in VoxelGi.Placement placement)
     {
         _place = placement;
-        _gi.Place(placement);
+        Gi.Place(placement);
     }
 
     /// <summary>The window has moved.</summary>
@@ -210,7 +226,7 @@ public sealed class StreamedProbes : IDisposable
         {
             // It went away at once: back to the bake there, with the places as they were.
             Place(_place with { Before = default, Now = default });
-            _gi.Submit([_gi.Show(1f)]);
+            Gi.Submit([Gi.Show(1f)]);
         }
         var kept = isReleased ? _place.Kept : default;
         for (var i = 0; i < BoxWindow.Tiles; i++)
@@ -252,7 +268,7 @@ public sealed class StreamedProbes : IDisposable
         }
         if (!isChanged)
             return;
-        _gi.WriteProbeInfo(_info);
+        Gi.WriteProbeInfo(_info);
         _isStale = true;
         // What was gathered so far belongs to other probes.
         if (_planNext < _plan.Count)
@@ -295,7 +311,7 @@ public sealed class StreamedProbes : IDisposable
         if (!isChanged && _rays[place] != Rays.All)
             return false;
         _rays[place] = traced > 0 ? Rays.All : Rays.Known;
-        _gi.WriteProbeList(place, _tracedList.AsSpan(0, traced * 3), _interpolatedList);
+        Gi.WriteProbeList(place, _tracedList.AsSpan(0, traced * 3), _interpolatedList);
         return true;
     }
 
@@ -306,23 +322,23 @@ public sealed class StreamedProbes : IDisposable
         {
             _works.Clear();
             AddRays(double.MaxValue, TilesAtOnce);
-            _gi.Submit(CollectionsMarshal.AsSpan(_works));
+            Gi.Submit(CollectionsMarshal.AsSpan(_works));
         }
         // Something a live frame began goes on from its start.
         var isBusy = _isUpdating || _isGliding || _isLeaving;
-        var isNew = _gi.PrepareChanges(scene, settings, fog, _isStale || isBusy, out var isEmpty);
+        var isNew = Gi.PrepareChanges(scene, settings, fog, _isStale || isBusy, out var isEmpty);
         (_isUpdating, _isGliding, _isLeaving, _isStale) = (false, false, false, false);
         ShowBeams();
         if (isNew && (!isEmpty || _isShown || isBusy))
         {
-            _gi.PlanWindow(settings.ProbeBounces, _plan);
-            _gi.UpdateAll(CollectionsMarshal.AsSpan(_plan));
+            Gi.PlanWindow(settings.ProbeBounces, _plan);
+            Gi.UpdateAll(CollectionsMarshal.AsSpan(_plan));
             (_isLit, _isShown, _isDirty) = (!isEmpty, true, true);
             var box = VoxelGi.TileBox.Window(_window.First);
             Place(_place with { Before = box, Now = box });
         }
         if (_isDirty && _isShown)
-            _gi.Submit([_gi.Show(1f)]);
+            Gi.Submit([Gi.Show(1f)]);
         (_isDirty, _isShown) = (false, _isLit);
     }
 
@@ -354,7 +370,7 @@ public sealed class StreamedProbes : IDisposable
         if (_isGliding)
         {
             _glide = MathF.Min((float)++_glideFrames / frames, 1f);
-            _works.Add(_gi.Show(_glide));
+            _works.Add(Gi.Show(_glide));
         }
         if (_isLeaving && _forgotten == _toForget && (!_isGliding || _glideFrames >= frames))
             _window.Release(_next);
@@ -362,7 +378,7 @@ public sealed class StreamedProbes : IDisposable
 
     private void Start(Scene scene, RenderSettings settings, in GiFog fog)
     {
-        var isNew = _gi.PrepareChanges(scene, settings, fog, _isStale, out var isEmpty);
+        var isNew = Gi.PrepareChanges(scene, settings, fog, _isStale, out var isEmpty);
         // Without light, and none in the picture or on its way there, there is nothing to change.
         var isNothing = isEmpty && !_isLit && !_isShown;
         if (isNothing)
@@ -372,8 +388,8 @@ public sealed class StreamedProbes : IDisposable
         _isStale = false;
         if (isNothing)
             return;
-        Copy(_gi.Beams, _beamsNext);
-        _gi.PlanWindow(settings.ProbeBounces, _plan);
+        Copy(Gi.Beams, _beamsNext);
+        Gi.PlanWindow(settings.ProbeBounces, _plan);
         _planCost = 0;
         foreach (var work in _plan)
             _planCost += work.Count * Cost(work.Stage);
@@ -383,7 +399,7 @@ public sealed class StreamedProbes : IDisposable
     /// <summary>Makes the finished probes the current result, which shows in <paramref name="box"/>.</summary>
     private void Glide(VoxelGi.TileBox box)
     {
-        _gi.Publish();
+        Gi.Publish();
         Place(_place with { Before = _place.Now, Now = box });
         (_isGliding, _isShown, _glideFrames, _glide) = (true, true, 0, 0f);
         Copy(_beamsNow, _beamsBefore);
@@ -392,7 +408,7 @@ public sealed class StreamedProbes : IDisposable
     /// <summary>Gets ready to move: what leaves the window fades out of the picture, and the rays forget what is there.</summary>
     private void Leave((int X, int Y, int Z) next)
     {
-        (_next, _isLeaving, _forgotten, _toForget) = (next, true, 0, _gi.Entries);
+        (_next, _isLeaving, _forgotten, _toForget) = (next, true, 0, Gi.Entries);
         var kept = VoxelGi.TileBox.Window(_window.First).And(VoxelGi.TileBox.Window(next));
         Place(_place with { Kept = kept });
         if (_isShown)
@@ -402,10 +418,10 @@ public sealed class StreamedProbes : IDisposable
     private double Cost(VoxelGi.Stage stage) => stage switch
     {
         VoxelGi.Stage.Light => LightCost,
-        VoxelGi.Stage.Gather => RayCost * _gi.Rays,
+        VoxelGi.Stage.Gather => RayCost * Gi.Rays,
         VoxelGi.Stage.Beams => RealtimeProbes.BrickCost,
         VoxelGi.Stage.Fog => RealtimeProbes.FogCost,
-        VoxelGi.Stage.Meet => MeetCost * _gi.Rays,
+        VoxelGi.Stage.Meet => MeetCost * Gi.Rays,
         _ => ProbeCost,
     };
 
@@ -417,11 +433,11 @@ public sealed class StreamedProbes : IDisposable
                 continue;
             var isMore = _rays[place] == Rays.More;
             _rays[place] = Rays.Known;
-            var work = _gi.TraceTile(place, isMore);
+            var work = Gi.TraceTile(place, isMore);
             if (work.Count == 0)
                 continue;
             _works.Add(work);
-            budget -= DispatchCost + work.Count * _gi.Rays * TraceCost * (isMore ? MoreShare : 1.0);
+            budget -= DispatchCost + work.Count * Gi.Rays * TraceCost * (isMore ? MoreShare : 1.0);
         }
     }
 
@@ -448,6 +464,6 @@ public sealed class StreamedProbes : IDisposable
     public void Dispose()
     {
         _timer?.Dispose();
-        _gi.Dispose();
+        _gi?.Dispose();
     }
 }

@@ -63,8 +63,9 @@ public interface IPlaySession : IDisposable
 
     /// <summary>
     /// The scene to draw a streamed world with, the game's things in it: one of its own, because what is drawn comes and goes
-    /// with the camera. Null for a single scene, which is drawn as it is edited (<see cref="AddTo"/>). Called at the start and
-    /// after every edit; throws when the edited world cannot be shown, which keeps the old picture.
+    /// with the camera. A single scene is a world of its one region (<paramref name="world"/> null). Null for a scene that is
+    /// loaded whole (one with what cannot be in a world yet), which is drawn as it is edited (<see cref="AddTo"/>). Called at
+    /// the start and after every edit; throws when the edited world cannot be shown, which keeps the old picture.
     /// </summary>
     Scene? OpenStreamed(ComposedScene scene, WorldFile? world);
 

@@ -42,13 +42,17 @@ public readonly record struct Attenuation(AttenuationModel Model, float MinDista
 }
 
 /// <summary>
-/// Where a voice is and what stands between it and the listener. <see cref="Occlusion"/> (0 = free, 1 = fully blocked)
-/// is the seam for ray-cast occlusion: it is always 0 today and only backends with <see cref="AudioFeatures.Occlusion"/> read it.
+/// Where a voice is and what stands between it and the listener. <see cref="Occlusion"/> (0 = free, 1 = fully blocked) is
+/// measured with rays by <see cref="AudioSystem"/>; backends with <see cref="AudioFeatures.Occlusion"/> muffle by it.
 /// </summary>
 public readonly record struct VoicePlacement(Vector3 Position, Vector3 Velocity = default, float Occlusion = 0f);
 
 /// <summary>Everything a backend needs to start a voice; random ranges are already resolved.</summary>
-public readonly record struct VoiceSettings(AudioBus Bus, float Volume, float Pitch, bool Loop, Attenuation Attenuation, float Doppler);
+/// <param name="StartTime">Frame of the mix at which it starts (<see cref="IAudioBackend.Time"/>), so that several start as one; 0 = at once.</param>
+public readonly record struct VoiceSettings(AudioBus Bus, float Volume, float Pitch, bool Loop, Attenuation Attenuation, float Doppler, long StartTime = 0);
+
+/// <summary>What a voice fully behind walls keeps: frequencies below <see cref="Cutoff"/> (Hz) and <see cref="Volume"/> of its loudness; it changes over <see cref="FadeSeconds"/>.</summary>
+public readonly record struct OcclusionSettings(float Cutoff, float Volume, float FadeSeconds);
 
 /// <summary>The ears: right-handed, Y up, as the engine's cameras.</summary>
 public readonly record struct AudioListener(Vector3 Position, Vector3 Forward, Vector3 Up, Vector3 Velocity);
@@ -75,7 +79,7 @@ public enum AudioFeatures
     /// <summary>The backend makes sound (or, offline, samples). The null backend does not.</summary>
     Output = 1,
 
-    /// <summary>Reads <see cref="VoicePlacement.Occlusion"/>. No backend yet.</summary>
+    /// <summary>Reads <see cref="VoicePlacement.Occlusion"/>.</summary>
     Occlusion = 2,
 
     /// <summary>Head-related filtering instead of left/right panning (Steam Audio, middleware). No backend yet.</summary>

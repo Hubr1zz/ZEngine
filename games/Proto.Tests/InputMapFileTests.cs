@@ -32,9 +32,28 @@ public sealed class InputMapFileTests
         var file = CreatureScenes.Load(_game.InputMap!);
         foreach (var id in _game.Controls.Concat(UiActions.All).Select(action => action.Id))
         {
-            Assert.Contains(file.Keys, key => key.StartsWith("key.", StringComparison.Ordinal) && key.EndsWith("." + id, StringComparison.Ordinal));
+            // The camera is turned with the mouse (right button held, read by the host), not with keys.
+            if (id != _game.LookControl)
+                Assert.Contains(file.Keys, key => key.StartsWith("key.", StringComparison.Ordinal) && key.EndsWith("." + id, StringComparison.Ordinal));
             Assert.True(file.TryGetString("pad." + id, out _), $"no gamepad control for {id}");
         }
+    }
+
+    /// <summary>The right stick is the look action, which the host reads for the camera; the simulation's frame does not change with it.</summary>
+    [Fact]
+    public void TheRightStickLooksAndDoesNotReachTheSimulation()
+    {
+        Assert.Equal(PlayerControls.Look, _game.LookControl);
+        var input = new Input { Gamepad = new GamepadState() };
+        input.Gamepad.SetAxis(SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX, 1f);
+        var actions = LoadActions();
+        actions.Update(input, 1.0 / 60.0);
+        Assert.Equal(Vector2.UnitX, actions.Axis2D(_game.LookControl!));
+        Assert.Equal(InputFrame.Neutral(_game.Input), _game.SampleInput(new Source(actions, 0f)));
+        // A menu takes the stick away from the camera as well.
+        actions.Context = InputContext.Menu;
+        actions.Update(input, 1.0 / 60.0);
+        Assert.Equal(Vector2.Zero, actions.Axis2D(_game.LookControl!));
     }
 
     /// <summary>The keyboard feels as before the input map: the frame equals the old direct key reading for every key combination and view.</summary>

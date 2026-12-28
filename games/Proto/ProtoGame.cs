@@ -44,6 +44,8 @@ public sealed class ProtoGame : IGame
 
     public string InputMap => AssetFolder + "/input.params";
 
+    public string LookControl => PlayerControls.Look;
+
     public string AssetRoot => AssetFolder;
 
     public IReadOnlyDictionary<string, string> Scenes => _scenes;

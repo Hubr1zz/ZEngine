@@ -8,19 +8,11 @@ using ZEngine.Streaming;
 namespace ZEngine.Runtime;
 
 /// <summary>
-/// A streamed world (a <c>.world</c> file) in a run: opens it, gives simulation worlds their <see cref="WorldStream"/> and
-/// makes the picture. Dispose it after the simulation worlds and the renderer.
+/// A streamed world in a run (a <c>.world</c> file, or a <c>.scene</c> file as a world of its one region): opens it, gives
+/// simulation worlds their <see cref="WorldStream"/> and makes the picture. Dispose it after the simulation worlds and the renderer.
 /// </summary>
 public sealed class StreamSession : IDisposable
 {
-    private const float EyeHeight = 1.5f;
-    private const float FollowDistance = 4f;
-
-    /// <summary>The same for a creature, which is the size of a dog (m).</summary>
-    private const float CreatureEyeHeight = 0.5f;
-    private const float CreatureFollowDistance = 2.5f;
-    private const float WallGap = 0.2f;
-
     private readonly LoadQueue _queue;
 
     /// <summary>Its own thread: a bake takes seconds, and loading must not wait for it.</summary>
@@ -78,6 +70,9 @@ public sealed class StreamSession : IDisposable
     /// <summary>Counts the pictures made: a new one knows nothing of what the game changed (<see cref="Presentation"/> tells it again).</summary>
     public int PictureVersion { get; private set; }
 
+    /// <summary>The indirect light of the picture follows lamps that change (<see cref="WorldPresentation.FollowsLights"/>).</summary>
+    public bool FollowsLights => _presentation?.FollowsLights == true;
+
     /// <summary>The lamps of the picture that the game can change; null before there is a picture.</summary>
     public WorldLights? Lights => _presentation?.Lights;
 
@@ -91,6 +86,33 @@ public sealed class StreamSession : IDisposable
     {
         var file = WorldFile.Load(path);
         return Open(file, ComposedScene.Load(file, host.ScanPrefabs()), host, root, realTime, slowdown, parameters);
+    }
+
+    /// <summary>
+    /// Opens one <c>.scene</c> file as a world of one region that is kept whole (<see cref="SingleRegion"/>); null when it holds
+    /// something that cannot be in a world yet and is to be loaded whole (<see cref="SingleRegion.WholeOnly"/>).
+    /// </summary>
+    public static StreamSession? OpenSingle(string scenePath, SceneHost host, string? root, bool realTime, int slowdown, ParamFile? parameters)
+    {
+        if (SingleRegion.TryOpen(scenePath, host.ScanPrefabs(), host.AssetRoot, Console.Out) is not var (file, scene))
+            return null;
+        return Open(file, scene, host, root, realTime, slowdown, parameters);
+    }
+
+    /// <summary>The same for a scene in memory (the editor's, with what is not saved yet).</summary>
+    public static StreamSession? OpenSingle(ComposedScene edited, SceneHost host, string? root, bool realTime, int slowdown, ParamFile? parameters)
+    {
+        if (SingleRegion.TryWrap(edited, host.AssetRoot, Console.Out) is not var (file, scene))
+            return null;
+        return Open(file, scene, host, root, realTime, slowdown, parameters);
+    }
+
+    /// <summary>A <c>.world</c> streams, and so does a <c>.scene</c> (<see cref="OpenSingle(string, SceneHost, string?, bool, int, ParamFile?)"/>); null for anything else.</summary>
+    public static StreamSession? OpenFile(string path, SceneHost host, string? root, bool realTime, int slowdown, ParamFile? parameters)
+    {
+        if (WorldFile.IsWorld(path))
+            return Open(path, host, root, realTime, slowdown, parameters);
+        return SceneHost.IsScene(path) ? OpenSingle(path, host, root, realTime, slowdown, parameters) : null;
     }
 
     /// <summary>Opens a world as it is in memory (the editor's, with what is not saved yet).</summary>
@@ -124,6 +146,28 @@ public sealed class StreamSession : IDisposable
         return _presentation.Scene;
     }
 
+    /// <summary>
+    /// Reads the text of the world again, after an edit on disk, and shows its lights as written now
+    /// (<see cref="WorldPresentation.Rewrite"/>); the simulation and the cells stay as opened. Returns the scene as read, for
+    /// what else follows the text. Throws what reading it throws, and then changes nothing.
+    /// </summary>
+    public ComposedScene Rewrite(SceneHost host)
+    {
+        var edited = Read(host);
+        _presentation?.Rewrite(edited);
+        return edited;
+    }
+
+    private ComposedScene Read(SceneHost host)
+    {
+        var path = Content.File.Path;
+        if (WorldFile.IsWorld(path))
+            return ComposedScene.Load(WorldFile.Load(path), host.ScanPrefabs());
+        if (SingleRegion.TryOpen(path, host.ScanPrefabs(), host.AssetRoot, TextWriter.Null) is not var (_, scene))
+            throw new FormatException($"{path} now holds what cannot be in a world yet: open it again, it is then loaded whole");
+        return scene;
+    }
+
     /// <summary>Connects a world to the loaded data: its stream from a state or replay, or a new one. Waits for the cells around the focus.</summary>
     public void Attach(World world, IGame game)
     {
@@ -133,17 +177,6 @@ public sealed class StreamSession : IDisposable
         if (stream.Reference != Reference)
             throw new FormatException($"the state belongs to {stream.Reference}, not to {Reference}");
         stream.Bind(world, _cells, game.Focus);
-    }
-
-    /// <summary>The view over the shoulder of the player: <paramref name="fly"/>'s direction from behind <paramref name="player"/>, in front of walls.</summary>
-    public static CameraPose Follow(World world, Vector3 player, CameraPose fly, bool isCreature)
-    {
-        var eye = player + new Vector3(0f, isCreature ? CreatureEyeHeight : EyeHeight, 0f);
-        var back = -MathUtil.ForwardFromYawPitch(fly.Yaw, fly.Pitch);
-        var distance = isCreature ? CreatureFollowDistance : FollowDistance;
-        if (world.Get<WorldStream>() is { } solids && solids.Raycast(eye, back * distance, out var hit))
-            distance = MathF.Max(hit.Fraction * distance - WallGap, 0f);
-        return fly with { Position = eye + back * distance };
     }
 
     public string Summary()

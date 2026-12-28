@@ -79,6 +79,7 @@ public sealed class NavGraph
 
     public SurfaceClass Class(NavNode node) => _chunks[node.Slot]!.Class(node.Index);
 
+    /// <summary>See <see cref="NavChunk.Clearance"/>.</summary>
     public int Clearance(NavNode node) => _chunks[node.Slot]!.Clearance(node.Index);
 
     public uint Tags(NavNode node) => _chunks[node.Slot]!.Tags(node.Index);
@@ -115,7 +116,16 @@ public sealed class NavGraph
     /// zero for no preference); looks at the free voxels within two voxels, none when there is no node (far from any
     /// surface, or the chunk is not attached). Ties go to the lower node.
     /// </summary>
-    public NavNode Nearest(Vector3 position, Vector3 up)
+    public NavNode Nearest(Vector3 position, Vector3 up) => Nearest(position, up, null);
+
+    /// <summary>The same among the nodes the body of <paramref name="body"/> is not too wide for; when there is none that near, among all.</summary>
+    public NavNode NearestFor(NavCostTable body, Vector3 position, Vector3 up)
+    {
+        var node = Nearest(position, up, body);
+        return node.IsNone ? Nearest(position, up, null) : node;
+    }
+
+    private NavNode Nearest(Vector3 position, Vector3 up, NavCostTable? body)
     {
         var cx = (int)MathF.Floor(position.X / Voxel);
         var cy = (int)MathF.Floor(position.Y / Voxel);
@@ -137,7 +147,7 @@ public sealed class NavGraph
                             var axis = direction >> 1;
                             var sign = (direction & 1) == 0 ? 1 : -1;
                             var node = NodeAt(x - (axis == 0 ? sign : 0), y - (axis == 1 ? sign : 0), z - (axis == 2 ? sign : 0), direction);
-                            if (node.IsNone)
+                            if (node.IsNone || (body != null && !body.Fits(Clearance(node))))
                                 continue;
                             var score = Vector3.DistanceSquared(position, Position(node)) + (1f - Vector3.Dot(Normal(node), up)) * normalWeight;
                             if (score < bestScore || (score == bestScore && node.Value < best.Value))

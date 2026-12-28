@@ -70,6 +70,13 @@ public interface IGame
     /// <summary>Repository-relative input map file binding <see cref="Controls"/> and the menu actions, or null when the game takes no player input.</summary>
     string? InputMap => null;
 
+    /// <summary>
+    /// The 2D action of <see cref="Controls"/> that turns the third-person camera of a play session (docs/第三人称相机.md),
+    /// usually bound to the right stick; null when the game has none (dragging with the right mouse button turns the camera
+    /// either way). The host reads it; it is no input of the simulation unless <see cref="SampleInput"/> makes it one.
+    /// </summary>
+    string? LookControl => null;
+
     /// <summary>This tick's input from the mapped <see cref="Controls"/>; physical keys and buttons are not visible here.</summary>
     InputFrame SampleInput(IInputSource source);
 
@@ -143,6 +150,36 @@ public interface IPresentation
     /// <summary>A particle emitter of the scene that does not spawn as its text says: less, or not at all.</summary>
     /// <param name="entity">Id of the entity with the <c>emitter</c>, e.g. <c>entity.pipe_drip</c>. One the picture does not have is reported once and ignored.</param>
     void Emitter(string entity, in EmitterChange change);
+
+    /// <summary>
+    /// A sound source of the scene that is not as its text says: on, off, quieter. One on a creature or a movable thing goes
+    /// along by itself, that needs no telling.
+    /// </summary>
+    /// <param name="entity">Id of the entity with the <c>sound_source</c>, e.g. <c>entity.pump_hum</c>. One the scene does not have is reported once and ignored.</param>
+    void Source(string entity, in SourceChange change);
+
+    /// <summary>
+    /// A sound that goes on for as long as it is told of, without an entity in the scene (the breath of a creature that came
+    /// while the game runs); not told of any more it fades out.
+    /// </summary>
+    /// <param name="id">Declared with <c>[Id]</c>; <c>audio.event.&lt;id&gt;</c> in <c>audio/mix.params</c> names its sound, which has to be a loop.</param>
+    /// <param name="source">Tells apart what makes the same sound (index of the creature); the same number is the same sound going on.</param>
+    /// <param name="volume">0..1, times the volume of the sound.</param>
+    void Sound(string id, int source, Vector3 position, float volume = 1f);
+
+    /// <summary>How strong a situation is right now (0..1; one not told of is 0). The layers of the region's music follow it (<c>audio/music/*.music</c>).</summary>
+    /// <param name="situation">Declared with <c>[Id]</c>, e.g. <c>empty.danger</c>. One no layer listens to is reported once and ignored.</param>
+    void Music(string situation, float level = 1f);
+}
+
+/// <summary>What the game has made of a sound source (<see cref="IPresentation.Source"/>).</summary>
+public readonly record struct SourceChange()
+{
+    /// <summary>Whether it plays; null = as in the text.</summary>
+    public bool? On { get; init; }
+
+    /// <summary>0..1, times its volume in the text.</summary>
+    public float Volume { get; init; } = 1f;
 }
 
 /// <summary>What the game has made of a particle emitter (<see cref="IPresentation.Emitter"/>).</summary>
@@ -174,7 +211,7 @@ public readonly record struct LightChange()
 /// </summary>
 public interface IInputSource
 {
-    /// <summary>Yaw in radians of the camera the player sees, for camera-relative movement.</summary>
+    /// <summary>Yaw in radians of the camera the player sees, for camera-relative movement. It changes only when the person turns the camera.</summary>
     float ViewYaw { get; }
 
     /// <summary>Whether the button is held, or was tapped since the last tick.</summary>

@@ -35,7 +35,21 @@ public sealed class WorldFile
     /// <summary>In ordinal name order.</summary>
     public IReadOnlyList<WorldPassage> Passages { get; }
 
+    /// <summary>
+    /// The only region is not written anywhere: it was put around everything the scene draws, far backdrops included, so its
+    /// box says nothing about where light matters. A region somebody wrote does: its box is where the probes go.
+    /// </summary>
+    public bool IsRegionImplied { get; private init; }
+
     public static bool IsWorld(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The world that one scene file is when it is opened alone (docs/场景与世界合一.md 2.2): that file as its only region, no
+    /// passages, every cell kept (<see cref="WorldStreamSettings.Resident"/>). It exists in memory only and its
+    /// <see cref="Path"/> is the scene file.
+    /// </summary>
+    /// <param name="isRegionImplied">The file has no region of its own.</param>
+    public static WorldFile Single(string scenePath, bool isRegionImplied = false) => new(scenePath, WorldStreamSettings.Resident(), [scenePath], []) { IsRegionImplied = isRegionImplied };
 
     public static WorldFile Load(string path) => Parse(File.ReadAllText(path), path);
 

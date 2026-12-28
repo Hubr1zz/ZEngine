@@ -29,6 +29,9 @@ public interface ICellSource
     /// <summary>True when the cell has something for the simulation; other cells never enter the state.</summary>
     bool Contains(CellId cell);
 
+    /// <summary>Every cell <see cref="Contains"/> is true for, in any order; asked when the world is kept whole (<see cref="WorldStreamSettings.IsResident"/>).</summary>
+    IEnumerable<CellId> All => [];
+
     /// <summary>Starts loading and keeps the cell until <see cref="Release"/>.</summary>
     void Request(CellId cell);
 
@@ -77,6 +80,7 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
     [NotState("the active cells of _cells with their data")] private readonly List<(CellId Cell, Vector3 Min, Vector3 Max, ISurfaceQuery[] Queries)> _active = [];
     [NotState("index into _active")] private readonly Dictionary<CellId, int> _activeIndex = [];
     [NotState("query objects handed out until the next step")] private readonly List<ISurfaceQuery> _threads = [];
+    [NotState("solids of no cell, one query object per thread; set again by the module that owns them")] private ISurfaceQuery[] _ground = [];
     [NotState("scratch of one update")] private readonly List<(CellId Cell, CellState? State)> _changes = [];
     [NotState("the data of the cells, bound by the host")] private ICellSource? _source;
     [NotState("bound by the host; reads the state of the world")] private Func<World, Vector3?> _focus = _ => null;
@@ -119,6 +123,18 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
             _cells.Remove(cell);
         foreach (var cell in _cells.Keys)
             source.Request(cell);
+        if (source.Settings.IsResident)
+        {
+            // Kept whole: what the state does not have active (a new world, or one edited since) is active at once.
+            foreach (var cell in source.All)
+            {
+                if (!(_cells.TryGetValue(cell, out var state) && state.Phase == CellPhase.Active))
+                    _changes.Add((cell, new CellState(CellPhase.Active, world.Tick)));
+            }
+            Apply(source);
+            CollectActive(null);
+            return;
+        }
         if (_cells.Count == 0 && world.Tick == 0)
             Update(world, 0, true);
         else
@@ -145,6 +161,16 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
     /// </summary>
     public IReadOnlyList<ISurfaceQuery>? Threads(int count)
     {
+        if (_ground.Length > 0 && _ground.Length < count)
+        {
+            if (_ground[0] is not IThreadedSurface ground)
+                return null;
+            var queries = new ISurfaceQuery[count];
+            _ground.CopyTo(queries, 0);
+            for (var k = _ground.Length; k < count; k++)
+                queries[k] = ground.CreateQuery();
+            _ground = queries;
+        }
         for (var i = 0; i < _active.Count; i++)
         {
             var cell = _active[i];
@@ -165,8 +191,14 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
 
     private bool Raycast(int thread, Vector3 origin, Vector3 delta, out SurfaceHit hit)
     {
+        // The ground first: with no cell in the way the answer is its own, bit for bit.
         hit = default;
         var found = false;
+        if (_ground.Length > 0 && _ground[thread].Raycast(origin, delta, out var ground))
+        {
+            hit = ground;
+            found = true;
+        }
         var min = Vector3.Min(origin, origin + delta);
         var max = Vector3.Max(origin, origin + delta);
         Span<int> covered = stackalloc int[MaxCovered];
@@ -186,8 +218,14 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
 
     private bool SphereContact(int thread, Vector3 center, float radius, out Vector3 normal, out float depth)
     {
-        normal = default;
-        depth = 0f;
+        // With no cell in the way the answer is the ground's own, also when it touches without depth.
+        var found = true;
+        if (_ground.Length == 0 || !_ground[thread].SphereContact(center, radius, out normal, out depth))
+        {
+            normal = default;
+            depth = 0f;
+            found = false;
+        }
         var min = center - new Vector3(radius);
         var max = center + new Vector3(radius);
         Span<int> covered = stackalloc int[MaxCovered];
@@ -200,7 +238,7 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
             normal = candidate;
             depth = candidateDepth;
         }
-        return depth > 0f;
+        return found || depth > 0f;
     }
 
     // Indices into _active of the cells a box can touch, in cell order, or -1 when looking at every active cell is no
@@ -238,7 +276,19 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
         return count;
     }
 
-    /// <summary>Changes whenever the set of active cells does; for hosts that derive something from the solids. Not state.</summary>
+    /// <summary>
+    /// Solids that belong to no cell and are there from the first query on: the terrain of the creatures
+    /// (<see cref="CreatureField.Connect"/>). They answer with the cells, the nearer hit and the deeper contact win. Not
+    /// state: the module they come from has them in its own and sets them again after a state was read. Null takes them away.
+    /// Call on the simulation thread, before the query objects of a step are asked for (<see cref="Threads"/>).
+    /// </summary>
+    public void SetGround(ISurfaceQuery? ground)
+    {
+        _ground = ground == null ? [] : [ground];
+        ActiveVersion++;
+    }
+
+    /// <summary>Changes whenever the set of active cells or the ground does; for hosts that derive something from the solids. Not state.</summary>
     [NotState("counts changes of _active for hosts")]
     public int ActiveVersion { get; private set; }
 
@@ -295,6 +345,7 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
         _cells.Clear();
         _active.Clear();
         _activeIndex.Clear();
+        _ground = [];
         _source = null;
     }
 
@@ -302,6 +353,9 @@ public sealed class WorldStream : IWorldModule, ISurfaceQuery, IDisposable
     {
         var source = _source!;
         var settings = source.Settings;
+        // Bind made every cell active and nothing changes that.
+        if (settings.IsResident)
+            return;
         _changes.Clear();
         if (_focus(world) is { } focus && focus.Length() < FarthestFocus)
         {

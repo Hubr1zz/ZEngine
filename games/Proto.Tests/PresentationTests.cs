@@ -291,7 +291,12 @@ public sealed class PresentationTests
             show.Light("entity.lamp", new LightChange { Brightness = 0.5f });
             show.Object("entity.crate", Vector3.One, Quaternion.Identity);
             show.Emitter("entity.spout", new EmitterChange { Share = shown.Tick % 3 == 0 ? 0f : 0.5f });
+            show.Source("entity.lizard", new SourceChange { On = shown.Tick % 20 < 10, Volume = 0.5f });
+            if (shown.Tick % 7 != 0)
+                show.Sound(Hum, 1, shown.Field.Creatures[0].Center, 0.5f);
+            show.Music("test.danger", 0.5f);
         });
+        rig.System.SetScene(new AudioScene([], [], [new SoundSource("lizard", "lamp_buzz", default) { Moves = true, IsOnCreature = true }]), null);
         var presentation = new Presentation(game, null, TextWriter.Null) { Audio = rig.System };
         var input = InputFrame.Neutral(TestGame.Layout);
         long Run(int ticks)
@@ -314,5 +319,132 @@ public sealed class PresentationTests
         var lowest = Math.Min(Run(120), Math.Min(Run(120), Run(120)));
         Assert.True(presentation.EventCount - footsteps > 3 * 120 * 2, "no footsteps among the events");
         Assert.Equal(0, lowest);
+    }
+
+    private static readonly string Steady = OfflineAudio.Sound("gen:sine 480 1", "loop = 1", "distance_max = 20");
+
+    private static AudioMix Lasting => Mix with { Events = new Dictionary<string, string> { [Hum] = "hum", [Chirp] = "footstep" } };
+
+    /// <summary>A source on a creature is heard where that is, without a word from the game.</summary>
+    [MiniaudioFact]
+    public void ASourceOnACreatureGoesAlong()
+    {
+        using var audio = new OfflineAudio(("hum", Steady));
+        using var world = CreatureScenes.NewWorld("lizard_flat");
+        audio.System.SetScene(new AudioScene([], [], [new SoundSource("lizard", "hum", new Vector3(500f, 0f, 0f)) { Moves = true, IsOnCreature = true }]), null);
+        var presentation = new Presentation(new Showing(TestGame.Game, (_, _) => { }), null, TextWriter.Null) { Audio = audio.System };
+        var start = world.Field.Creatures[0].Center;
+        // The listener stands where it set out from, looking across its way.
+        audio.Listener = start;
+        var mix = new List<float>();
+        for (var i = 0; i < 180; i++)
+        {
+            world.Step(InputFrame.Neutral(TestGame.Layout));
+            presentation.AfterTick(world);
+            mix.AddRange(audio.Frame());
+        }
+        var way = world.Field.Creatures[0].Center - start;
+        Assert.True(way.X > 1f, $"it walked {way}");
+        float[] heard = [.. mix];
+        Assert.True(OfflineAudio.Rms(heard, 1, 2.5f, 3f) > 2f * OfflineAudio.Rms(heard, 0, 2.5f, 3f), "it is not heard from the right");
+        // Its creature is gone, and so is the sound.
+        world.Field.Remove(world.Field.HandleAt(0));
+        presentation.Refresh(world);
+        audio.Run(0.3f);
+        Assert.Equal(0, audio.System.ActiveVoices);
+    }
+
+    [MiniaudioFact]
+    public void ASoundLastsAsLongAsItIsToldOf()
+    {
+        using var audio = new OfflineAudio(("hum", Steady), ("footstep", Thud));
+        audio.System.SetMix(Lasting);
+        using var world = TestGame.NewWorld(1);
+        var log = new StringWriter();
+        var game = new Showing(TestGame.Game, (shown, show) =>
+        {
+            show.Sound(Lost, 0, Vector3.UnitX);
+            show.Sound(Chirp, 0, Vector3.UnitX);
+            if (shown.Tick is < 60 or >= 90)
+                show.Sound(Hum, 1, new Vector3(1f, 0f, 0f), shown.Tick < 30 ? 1f : 0.5f);
+        });
+        var presentation = new Presentation(game, null, log) { Audio = audio.System };
+        var mix = new List<float>();
+        for (var i = 0; i < 120; i++)
+        {
+            world.Step(InputFrame.Neutral(TestGame.Layout));
+            presentation.AfterTick(world);
+            presentation.Refresh(world);
+            mix.AddRange(audio.Frame());
+        }
+        float[] heard = [.. mix];
+        var full = OfflineAudio.Rms(heard, 1, 0.25f, 0.45f);
+        Assert.True(full > 0.1f);
+        Assert.Equal(0.5f, OfflineAudio.Rms(heard, 1, 0.7f, 0.95f) / full, 0.02f);
+        Assert.Equal(0f, OfflineAudio.Rms(heard, 1, 1.2f, 1.45f));
+        Assert.Equal(0.5f, OfflineAudio.Rms(heard, 1, 1.7f, 1.95f) / full, 0.02f);
+        Assert.Equal(2, audio.System.Started);
+        // Said once each: what has no sound, and what has one that cannot last.
+        Assert.Single(log.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries), line => line.Contains($"audio.event.{Lost}"));
+        Assert.Single(audio.Log.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries), line => line.Contains("is no loop"));
+        // The world goes, the audio stays: silence, and nothing asks the world any more.
+        presentation.Audio = null;
+        audio.Run(0.2f);
+        Assert.Equal(0, audio.System.ActiveVoices);
+        Assert.Null(audio.System.Walls);
+    }
+
+    [MiniaudioFact]
+    public void ASourceTheGameStopsTellingOfIsAsItsTextAgain()
+    {
+        using var audio = new OfflineAudio(("hum", Steady));
+        audio.System.SetScene(new AudioScene([], [], [new SoundSource("fan", "hum", Vector3.UnitX)]), null);
+        using var world = TestGame.NewWorld(1);
+        var presentation = new Presentation(new Showing(TestGame.Game, (shown, show) =>
+        {
+            if (shown.Tick <= 30)
+                show.Source("entity.fan", new SourceChange { On = false });
+        }), null, TextWriter.Null) { Audio = audio.System };
+        for (var i = 0; i < 60; i++)
+        {
+            world.Step(InputFrame.Neutral(TestGame.Layout));
+            presentation.AfterTick(world);
+            audio.Frame();
+            if (i == 20)
+                Assert.Equal(0, audio.System.ActiveVoices);
+        }
+        Assert.Equal(1, audio.System.ActiveVoices);
+    }
+
+    /// <summary>The solids of the world muffle, the same replay gives the same samples, and the world is none the wiser.</summary>
+    [MiniaudioFact]
+    public void LastingSoundsFollowFromTheReplay()
+    {
+        var (first, hash) = Listen();
+        var (second, _) = Listen();
+        Assert.Equal(first, second);
+        using var silent = CreatureScenes.NewWorld("lizard_wall");
+        for (var i = 0; i < 240; i++)
+            silent.Step(InputFrame.Neutral(TestGame.Layout));
+        Assert.Equal(silent.ComputeHash(), hash);
+
+        static (float[] Mix, ulong Hash) Listen()
+        {
+            using var audio = new OfflineAudio(("hum", Steady), ("footstep", Thud));
+            audio.System.SetMix(Lasting with { Occlusion = new OcclusionSettings(900f, 0.45f, 0.15f) });
+            audio.System.SetScene(new AudioScene([], [], [new SoundSource("lizard", "hum", default) { Moves = true, IsOnCreature = true }]), null);
+            using var world = CreatureScenes.NewWorld("lizard_wall");
+            var presentation = new Presentation(new Showing(TestGame.Game, (shown, show) => show.Sound(Hum, 0, shown.Field.Creatures[0].Center + Vector3.UnitZ, 0.5f)), null, TextWriter.Null) { Audio = audio.System };
+            var mix = new List<float>();
+            for (var i = 0; i < 240; i++)
+            {
+                world.Step(InputFrame.Neutral(TestGame.Layout));
+                presentation.AfterTick(world);
+                audio.Listener = new Vector3(0f, 1f, 6f);
+                mix.AddRange(audio.Frame());
+            }
+            Assert.NotNull(audio.System.Walls);
+            return ([.. mix], world.ComputeHash());
+        }
     }
 }

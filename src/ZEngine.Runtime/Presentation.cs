@@ -19,7 +19,7 @@ internal readonly record struct EmitterEntry(string Entity, string Name, float S
 
 /// <summary>
 /// Takes what a game shows of its world (<see cref="IGame.Present"/>, docs/表现通道设计.md) and hands it on: events to the
-/// audio (<see cref="Audio"/>), lamps and movable things to the picture of a streamed world, particle emitters to the
+/// audio (<see cref="Audio"/>), lasting sounds and music as well (<see cref="PresentedSound"/>), lamps and movable things to the picture of a streamed world, particle emitters to the
 /// renderer. A single scene and a streamed world use the same one; what has no receiver is reported once and ignored. It
 /// also adds what the engine derives from the state by itself (footsteps, <see cref="CreatureSounds"/>).
 /// <see cref="AfterTick"/> after every tick, <see cref="Frame"/> once per frame; a steady tick allocates nothing. The last
@@ -42,6 +42,7 @@ public sealed class Presentation : IPresentation
     /// <summary>Every emitter the game ever changed, by entity id; one it stopped telling of is back at its full share.</summary>
     private readonly Dictionary<string, int> _emitterOf = new(StringComparer.Ordinal);
     private readonly List<EmitterEntry> _emitters = [];
+    private readonly PresentedSound _sound;
     private long _asked;
 
     /// <summary>The renderer that was cleared of what an earlier play session left switched off.</summary>
@@ -64,10 +65,18 @@ public sealed class Presentation : IPresentation
         _game = game;
         _stream = stream;
         _log = log ?? Console.Out;
+        _sound = new PresentedSound(_log);
     }
 
-    /// <summary>Where events are heard; null = nowhere (they are still remembered).</summary>
-    public AudioSystem? Audio { get; set; }
+    /// <summary>
+    /// Where the world is heard; null = nowhere (events are still remembered). Taking it away silences what came from the
+    /// world: do so before the world goes, when the audio stays (the editor).
+    /// </summary>
+    public AudioSystem? Audio
+    {
+        get => _sound.Audio;
+        set => _sound.Audio = value;
+    }
 
     /// <summary>Events presented since the start, the dropped ones included.</summary>
     public long EventCount { get; private set; }
@@ -129,12 +138,14 @@ public sealed class Presentation : IPresentation
         _asked++;
         _lights?.Begin();
         _objects?.Begin();
+        _sound.Begin(world);
         // The game first: should a tick ever have too many events, the engine's footsteps are the ones to go.
         _game.Present(world, this);
         if (isLive)
             CreatureSounds.Post(world, this);
         _lights?.End();
         _objects?.End();
+        _sound.End(world, isLive);
         for (var i = 0; i < _emitters.Count; i++)
         {
             if (_emitters[i].Asked != _asked)
@@ -179,6 +190,7 @@ public sealed class Presentation : IPresentation
     [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Object(string entity, Vector3 position, Quaternion rotation, bool isJump = false)
     {
+        _sound.Moved(entity, position, isJump);
         if (_objects != null)
             _objects.Set(entity, position, rotation, isJump);
         else if (_stream == null && _reported.Add("object"))
@@ -195,6 +207,15 @@ public sealed class Presentation : IPresentation
             index = AddEmitter(entity);
         _emitters[index] = _emitters[index] with { Share = Math.Clamp(change.Share, 0f, 1f), Asked = _asked };
     }
+
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    public void Source(string entity, in SourceChange change) => _sound.Source(entity, change);
+
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    public void Sound(string id, int source, Vector3 position, float volume = 1f) => _sound.Sound(id, source, position, volume);
+
+    [PerformanceSensitive("docs/性能与资源设计.md#7")]
+    public void Music(string situation, float level = 1f) => _sound.Music(situation, level);
 
     private static void ThrowBadShare(string entity, float share) => throw new ArgumentException($"{entity}: an emitter cannot spawn a share of {share}");
 

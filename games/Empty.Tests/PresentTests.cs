@@ -84,6 +84,16 @@ public sealed class PresentTests
         public void Object(string entity, Vector3 position, Quaternion rotation, bool isJump = false) => Assert.Fail($"the empty game moves nothing ({entity})");
 
         public void Emitter(string entity, in EmitterChange change) => Emitters.Add(entity, change.Share);
+
+        public Dictionary<string, bool?> Sources { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, float> Situations { get; } = new(StringComparer.Ordinal);
+
+        public void Source(string entity, in SourceChange change) => Sources.Add(entity, change.On);
+
+        public void Sound(string id, int source, Vector3 position, float volume = 1f) => Assert.Fail($"the empty game keeps up no sound ({id})");
+
+        public void Music(string situation, float level = 1f) => Situations.Add(situation, level);
     }
 
     private static Told Ask(World world)
@@ -183,12 +193,41 @@ public sealed class PresentTests
             world.Step(Still);
             var isOn = tick % (3 * Rate) < Rate;
             Assert.Equal(isOn, spouts.IsOn(world, 0));
-            var told = Ask(world).Emitters;
+            var told = Ask(world);
+            // This one has no sound of its own.
+            Assert.Empty(told.Sources);
             if (isOn)
-                Assert.Empty(told);
+                Assert.Empty(told.Emitters);
             else
-                Assert.Equal(0f, Assert.Single(told, pair => pair.Key == "entity.drip").Value);
+                Assert.Equal(0f, Assert.Single(told.Emitters, pair => pair.Key == "entity.drip").Value);
         }
+    }
+
+    [Fact]
+    public void TheSoundOfASpoutGoesWithIt()
+    {
+        using var world = NewWorld(Short + "\nentity.drip.sound_source.sound = x.sound\n");
+        for (var tick = 1; tick <= 4 * Rate; tick++)
+        {
+            world.Step(Still);
+            var told = Ask(world).Sources;
+            Assert.Equal(tick % (3 * Rate) >= Rate, told.TryGetValue("entity.drip", out var isOn) && isOn == false);
+        }
+    }
+
+    [Fact]
+    public void AWandererNearbyIsADanger()
+    {
+        // Seven meters apart at the start, and the wanderer stays within three of its place.
+        using var world = NewWorld(Short);
+        var field = world.Get<CreatureField>()!;
+        for (var tick = 0; tick < 10 * Rate; tick++)
+        {
+            world.Step(Still);
+            var distance = Vector3.Distance(field.Creatures[0].Center, field.Creatures[1].Center);
+            Assert.Equal(Math.Clamp((10f - distance) / 8f, 0f, 1f), Ask(world).Situations.GetValueOrDefault(EmptyBrain.Danger), 0.0001f);
+        }
+        Assert.True(Ask(world).Situations.ContainsKey(EmptyBrain.Danger));
     }
 
     [Fact]

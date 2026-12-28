@@ -12,7 +12,7 @@ public enum NavUse
 /// A body plan's navigation costs compiled to integers for one voxel size (S8). The cost of a link is Rain World's
 /// lexicographic pair in one number: every unwanted step adds <see cref="UnwantedPenalty"/>, far above any sum of
 /// resistances, and resistance is millimeters of travel scaled by the surface multipliers plus the link's fixed
-/// extra. Forbidden surfaces and links, nodes with too little clearance and drops that are too high have no cost at
+/// extra. Forbidden surfaces and links, nodes the body is too wide for and drops that are too high have no cost at
 /// all (illegal). Integer arithmetic keeps path costs exact and independent of summation order.
 /// </summary>
 public sealed class NavCostTable
@@ -44,10 +44,13 @@ public sealed class NavCostTable
             _link[i] = (long)MathF.Round(plan.NavLinkCost[i - 1] * 1000f);
             _linkUse[i] = plan.NavLinkUse[i - 1];
         }
-        _clearance = Math.Clamp((int)MathF.Ceiling(plan.NavClearance / cell - 1e-3f), 0, 255);
+        _clearance = ClearanceOf(plan.NavRadius, cell);
         _maxDrop = (int)MathF.Min(plan.NavMaxDrop * 1000f, 1e9f);
         MinSurface = floor == int.MaxValue ? 0 : floor;
     }
+
+    /// <summary>Clearance steps a body of <paramref name="radius"/> meters needs on a grid with voxels of <paramref name="cell"/> meters.</summary>
+    public static int ClearanceOf(float radius, float cell) => Math.Clamp((int)MathF.Ceiling(radius / cell * NavChunkBuilder.ClearancePerVoxel - 1e-3f), 0, NavChunkBuilder.MaxClearance + 1);
 
     /// <summary>Smallest legal surface multiplier (fixed point): the path search's heuristic never overestimates with it.</summary>
     internal int MinSurface { get; }
@@ -55,8 +58,11 @@ public sealed class NavCostTable
     /// <summary>Lower bound, in cost units, of traveling <paramref name="millimeters"/> in a straight line.</summary>
     internal long Floor(long millimeters) => millimeters * MinSurface >> Shift;
 
-    /// <summary>True when the creature may stand on a node of this class with this many free voxels in front of it.</summary>
+    /// <summary>True when the creature may stand on a node of this class and clearance (<see cref="NavChunk.Clearance"/>).</summary>
     public bool Legal(SurfaceClass surface, int clearance) => _surfaceUse[(int)surface] != NavUse.Forbidden && clearance >= _clearance;
+
+    /// <summary>True when the body is not too wide for a node of this clearance, whatever it thinks of the surface.</summary>
+    public bool Fits(int clearance) => clearance >= _clearance;
 
     public bool Legal(NavChunk chunk, int node) => Legal(chunk.Class(node), chunk.Clearance(node));
 

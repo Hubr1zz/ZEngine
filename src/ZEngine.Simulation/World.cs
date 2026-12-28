@@ -14,7 +14,7 @@ namespace ZEngine.Simulation;
 /// </summary>
 public sealed class World : IDisposable
 {
-    public const int StateFormat = 9;
+    public const int StateFormat = 10;
 
     /// <summary>Value of <c>world.modules</c> for a world without modules (a state value cannot be empty).</summary>
     public const string NoModules = "none";

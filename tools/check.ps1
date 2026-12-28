@@ -13,6 +13,7 @@
 .OUTPUTS
   Prints only failures; on success a single line "check: pass (Ns: time per step)", with a note when zaudio.dll is missing or the Git LFS push hook is not installed.
   A failure line ends with the times too. <Out>/steps.txt has start, end and seconds of every step.
+  <Out>/summary.json says which commit was checked and how it ended, for tools that must not take an older run for this one.
   Exit code: 0 pass, 1 a check failed, 2 needs human review (out/check/compare/review.html), 3 the check itself could not run (no GPU adapter, missing tools, a test run that hung, script error).
 .EXAMPLE
   pwsh -NoProfile -File tools/check.ps1 -Fast              # what changed since the fork point from master
@@ -27,6 +28,34 @@ $timer = [Diagnostics.Stopwatch]::StartNew()
 $noAdapter = 'no GPU adapter available'
 $steps = [Collections.Generic.List[object]]::new()
 $cpuTests = $null
+$checked = $null
+
+# The commit and whether anything is not in it; null when git cannot tell.
+function Get-Checked {
+    $safe = "safe.directory=$($root -replace '\\', '/')"
+    $head = git -C $root -c $safe rev-parse HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return @{ Head = $head; Dirty = [bool](git -C $root -c $safe status --porcelain 2>$null) }
+}
+
+# <Out>/summary.json. Never a reason to fail: without it a reader only knows less.
+function Write-Summary([int]$Code, [string]$Message) {
+    try {
+        $now = Get-Checked
+        if (-not $checked -or -not $now) { return }
+        New-Item -ItemType Directory -Force $Out | Out-Null
+        [ordered]@{
+            format = 1
+            head = $checked.Head
+            dirty = $checked.Dirty -or $now.Dirty -or $now.Head -ne $checked.Head
+            fast = [bool]$Fast
+            exit_code = $Code
+            message = $Message
+            finished = Get-Date -Format o
+        } | ConvertTo-Json | Set-Content (Join-Path $Out 'summary.json')
+    }
+    catch { Write-Host "check: could not write summary.json: $_" }
+}
 
 # Ends the running step and starts the next one ('' = none).
 function Start-Step([string]$Name) {
@@ -68,6 +97,7 @@ function Get-StepTimes {
 function Stop-Check([int]$Code, [string]$Message, $Log) {
     Write-Host "check: $Message [$(Get-StepTimes)]"
     if ($Log) { $Log | ForEach-Object { Write-Host "  $_" } }
+    Write-Summary $Code $Message
     exit $Code
 }
 
@@ -139,6 +169,9 @@ function Invoke-Tests([string]$Target, [bool]$Gpu) {
 try {
     Set-Location $root
     $Out = [IO.Path]::GetFullPath((Join-Path $root $Out))
+    # the result of an earlier run says nothing once this one replaces its files
+    Remove-Item -LiteralPath (Join-Path $Out 'summary.json') -Force -ErrorAction SilentlyContinue
+    $checked = Get-Checked
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Stop-Check 3 'dotnet not found on PATH' }
     $pointers = @(Get-LfsPointerFiles $root)
     if ($pointers.Count -gt 0) { Stop-Check 3 "$($pointers.Count) file(s) are Git LFS pointers, not the real files: run 'git lfs pull' in this checkout" ($pointers | Select-Object -First 10) }
@@ -200,7 +233,8 @@ try {
     if ($Fast) {
         Start-Step 'texts'
         $params = @($paths | Where-Object { $_.EndsWith('.params') -and (Test-Path -LiteralPath $_) })
-        $textRuns = @(Get-ChildItem games -Directory | Where-Object Name -notlike '*.*' | ForEach-Object { , @('--game', $_.Name.ToLowerInvariant()) })
+        # a game is a folder with its project; one that only has design/ so far (games/Slice) is none yet
+        $textRuns = @(Get-ChildItem games -Directory | Where-Object { $_.Name -notlike '*.*' -and (Test-Path (Join-Path $_.FullName "$($_.Name).csproj")) } | ForEach-Object { , @('--game', $_.Name.ToLowerInvariant()) })
         if ($params) { $textRuns += , $params }
         $textLog = foreach ($textArgs in $textRuns) {
             $log = & $exe scenes check @textArgs 2>&1
@@ -259,6 +293,7 @@ try {
         $missing = @(if (-not $scope.Tests) { 'tests' } elseif ($scope.Tests.Count -eq 1) { 'other tests' }) + @(if (-not $scope.Gpu) { 'GPU tests', 'renders' }) + 'pictures'
         Write-Host "check: fast pass ($(Get-StepTimes)); $($paths.Count) changed file(s)$(if ($ran) { ", ran $ran" }); NOT RUN: $($missing -join ', ')"
         if ($scope.Unknown) { Write-Host "  everything ran because check-scope.ps1 has no rule for: $(($scope.Unknown | Select-Object -First 5) -join ', ')" }
+        Write-Summary 0 'fast pass'
         exit 0
     }
 
@@ -276,10 +311,12 @@ try {
     # Not a failure either, but a push without the hook would upload pointers and leave the files behind.
     if (Test-LfsPushHookMissing $root) { $note += "; Git LFS push hook missing: run 'git lfs install --local' once before pushing" }
     Write-Host "check: pass ($(Get-StepTimes))$note"
+    Write-Summary 0 'pass'
     exit 0
 }
 catch {
     Write-Host "check: error: $_"
+    Write-Summary 3 "error: $_"
     exit 3
 }
 finally {

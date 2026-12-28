@@ -58,12 +58,13 @@ public sealed partial class ChaseAgent
     /// Finds <see cref="GoalNode"/> again after the chunks changed. With <paramref name="required"/> (a level whose chunks
     /// are all there) a goal point away from every surface is an error of the scene.
     /// </summary>
-    internal void Resolve(NavGraph graph, bool required)
+    internal void Resolve(NavSystem nav, int plan, bool required)
     {
+        var graph = nav.GridOf(plan).Graph;
         if (Chases || _goalVersion == graph.Version)
             return;
         _goalVersion = graph.Version;
-        GoalNode = graph.Nearest(Goal, Vector3.Zero);
+        GoalNode = nav.NodeFor(plan, Goal, Vector3.Zero);
         if (GoalNode.IsNone && required)
             throw new FormatException($"nav: the goal of creature {Creature.Index} is not within two cells of any surface");
     }
@@ -71,16 +72,17 @@ public sealed partial class ChaseAgent
     /// <summary>Serial, in creature order: look, update the ghosts, and send the walker toward the best guess or the goal.</summary>
     internal void Think(NavSystem nav, CreatureField field, IReadOnlyList<Behavior> behaviors, World world)
     {
-        var graph = nav.Graph;
         var creature = field.Creatures[Creature];
         var behavior = behaviors[creature.PlanIndex];
-        Resolve(graph, false);
+        Resolve(nav, creature.PlanIndex, false);
         var desired = GoalNode;
         if (Tracker != null && field.TryGet(Chase, out var target))
         {
+            // The target and its ghosts move on the grid of the target's body; the chaser looks for the same place on its own.
+            var graph = nav.GridOf(target.PlanIndex).Graph;
             var targetNode = graph.Nearest(target.Chunks[0].Position, target.Up);
             Tracker.Update(graph, behavior, nav.Costs(target.PlanIndex), field.Surface, creature.Chunks[0].Position + creature.Up * behavior.EyeHeight, target.Center, targetNode, world);
-            desired = Tracker.BestGuess;
+            desired = nav.Translate(target.PlanIndex, Tracker.BestGuess, creature.PlanIndex);
         }
         nav.Seek(nav.WalkerOf(Creature)!, creature, desired);
     }

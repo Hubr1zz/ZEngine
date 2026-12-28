@@ -371,6 +371,7 @@ public sealed unsafe class WorldProbeGpuTests(ITestOutputHelper output) : IDispo
         using var target = new OffscreenTarget(gpu, Width, Height);
         using var renderer = new Renderer(gpu, presentation.Scene, target.Format, TextWriter.Null);
         presentation.Probes!.BakeAll();
+        StreamedView.Unpin(presentation.Scene);
         var window = presentation.Probes.Window;
         var (frame, moves, first) = (0, 0, window.First);
         for (var i = 0; i < 240; i++)

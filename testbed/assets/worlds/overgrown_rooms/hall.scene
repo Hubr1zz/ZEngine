@@ -56,6 +56,7 @@ entity.hall_lamp.transform.position = 0 4.8 0
 entity.hall_lamp.transform.rotation = 0 0 0
 entity.hall_lamp.transform.scale = 1 1 1
 entity.hall_lamp.light.bounce_row = none
+entity.hall_lamp.light.changes = 0
 entity.hall_lamp.light.color = 1 0.86 0.68
 entity.hall_lamp.light.follow_sky = 0
 entity.hall_lamp.light.inner_cone = 0

@@ -57,7 +57,7 @@ public readonly record struct NavPortalLink(sbyte OffsetX, sbyte OffsetY, sbyte 
 public sealed class NavChunk
 {
     private const uint Magic = 0x434E455A; // "ZENC"
-    private const int FormatVersion = 1;
+    private const int FormatVersion = 2;
     private const byte ClassMask = 3;
     private const byte PortalFlag = 4;
 
@@ -141,7 +141,7 @@ public sealed class NavChunk
 
     public SurfaceClass Class(int node) => (SurfaceClass)(_flags[node] & ClassMask);
 
-    /// <summary>Free voxels in front of the node along its face direction, at most <see cref="NavChunkBuilder.Margin"/>.</summary>
+    /// <summary>Radius of the largest body that fits on the node, in steps of 1 / <see cref="NavChunkBuilder.ClearancePerVoxel"/> voxel, at most <see cref="NavChunkBuilder.MaxClearance"/>.</summary>
     public int Clearance(int node) => _clearance[node];
 
     /// <summary>Label mask of the node (the labels are declared by the game; none exist yet).</summary>
@@ -280,7 +280,7 @@ public sealed class NavChunk
                 throw new InvalidDataException("navigation chunk tables are inconsistent");
             for (var node = 0; node < nodes; node++)
             {
-                if (edgeStart[node + 1] < edgeStart[node] || classes[node] > (byte)SurfaceClass.Ceiling)
+                if (edgeStart[node + 1] < edgeStart[node] || classes[node] > (byte)SurfaceClass.Ceiling || clearance[node] > NavChunkBuilder.MaxClearance)
                     throw new InvalidDataException("navigation chunk node table is inconsistent");
             }
             for (var edge = 0; edge < edges; edge++)

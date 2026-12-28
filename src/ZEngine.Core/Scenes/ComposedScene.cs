@@ -11,9 +11,10 @@ public sealed class ComposedScene
 {
     private readonly SortedDictionary<string, ComposedEntity> _entities = new(StringComparer.Ordinal);
 
-    private ComposedScene(ComponentRegistry registry, IReadOnlyList<SceneFile> files)
+    private ComposedScene(PrefabLibrary prefabs, IReadOnlyList<SceneFile> files)
     {
-        Registry = registry;
+        Registry = prefabs.Registry;
+        Prefabs = prefabs;
         Files = files;
     }
 
@@ -40,7 +41,7 @@ public sealed class ComposedScene
         if (errors.Count > 0)
             throw new SceneFormatException(errors);
 
-        var scene = new ComposedScene(prefabs.Registry, files);
+        var scene = new ComposedScene(prefabs, files);
         foreach (var entity in expanded.Values)
             scene.Create(entity, expanded);
         var nested = files.SelectMany(file => file.Entities).Where(entity => entity.Prefab != null).SelectMany(entity => prefabs.Expand(entity.Prefab!.Text).Paths);
@@ -49,6 +50,9 @@ public sealed class ComposedScene
     }
 
     public ComponentRegistry Registry { get; }
+
+    /// <summary>The prefabs it was composed with: a changed copy of its files is composed with the same ones.</summary>
+    public PrefabLibrary Prefabs { get; }
 
     public IReadOnlyList<SceneFile> Files { get; }
 
@@ -94,7 +98,7 @@ public sealed class ComposedScene
 
     private ComposedScene Where(IReadOnlyList<SceneFile> files, Func<ComposedEntity, bool> isKept)
     {
-        var part = new ComposedScene(Registry, files);
+        var part = new ComposedScene(Prefabs, files);
         foreach (var entity in _entities.Values.Where(isKept))
             part._entities.Add(entity.Id, entity);
         return part;

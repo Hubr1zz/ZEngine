@@ -25,6 +25,13 @@ public sealed partial class EmptyBrain : ICreatureDriver, IOffscreenDriver, IWan
     /// <summary>Event: a wanderer has rested and sets off for its next place. What it sounds like is in <c>audio/mix.params</c>.</summary>
     [Id("empty.creature.call")] public const string Call = "empty.creature.call";
 
+    /// <summary>Situation of the music: how near the closest wanderer is to the player. What it does is in <c>audio/music/*.music</c>.</summary>
+    [Id("empty.danger")] public const string Danger = "empty.danger";
+
+    /// <summary>The danger begins at the first distance between player and wanderer (m) and is complete at the second.</summary>
+    private const float DangerFar = 10f;
+    private const float DangerNear = 2f;
+
     private const string Prefix = "empty.";
 
     /// <summary>Close enough to the goal (m).</summary>
@@ -126,7 +133,7 @@ public sealed partial class EmptyBrain : ICreatureDriver, IOffscreenDriver, IWan
     /// <summary>
     /// Tells what happened in the tick that just ran: a wanderer calls in the tick of its first step towards a new goal. That
     /// is the one tick in which it has walked exactly one tick, so no state is kept for it (one that does not think, frozen or
-    /// without its body, keeps that count and stays quiet).
+    /// without its body, keeps that count and stays quiet). And how near the wanderers are, for the music.
     /// </summary>
     [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Present(IPresentation show)
@@ -136,6 +143,23 @@ public sealed partial class EmptyBrain : ICreatureDriver, IOffscreenDriver, IWan
             if (walker.Ticks == -1 && _field.IsEntity(walker.Creature) && !_field.IsFrozen(walker.Creature))
                 show.Event(Call, _field.Creatures[walker.Creature].Center, 1f, walker.Creature.Index);
         }
+        var danger = DangerNow();
+        if (danger > 0f)
+            show.Music(Danger, danger);
+    }
+
+    private float DangerNow()
+    {
+        if (!_field.IsEntity(Player))
+            return 0f;
+        var center = _field.Creatures[Player].Center;
+        var nearest = DangerFar;
+        foreach (ref readonly var walker in _walkers.AsSpan())
+        {
+            if (_field.IsEntity(walker.Creature))
+                nearest = MathF.Min(nearest, Vector3.Distance(center, _field.Creatures[walker.Creature].Center));
+        }
+        return Math.Clamp((DangerFar - nearest) / (DangerFar - DangerNear), 0f, 1f);
     }
 
     /// <summary>What it kept for the creature must not pass on to the next one in the slot.</summary>

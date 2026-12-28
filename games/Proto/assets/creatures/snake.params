@@ -89,7 +89,8 @@ creature.limb.pair_count = 0
 # navigation (S8, docs/S8攀爬导航.md): a ground animal: walls only when nothing else leads there, never ceilings.
 # surface.*.cost is cost per meter on that kind of surface, link.*.cost is meters of travel one such link is worth;
 # use is allowed, unwanted (only when no allowed route exists) or forbidden. Drops are forbidden until a body can let go.
-creature.nav.clearance = 0.25
+creature.nav.radius = 0.05
+creature.nav.grid = main
 creature.nav.max_drop = 1.5
 creature.nav.lookahead = 0.6
 creature.nav.require_return = 1

@@ -10,7 +10,7 @@ public readonly record struct VoiceId(int Slot, int Generation);
 /// sources once per frame. Presentation only: it reads what the host gives it and nothing reads it back, so sound cannot
 /// influence the simulation. One thread; no managed allocation after loading.
 /// </summary>
-public sealed class AudioSystem : IDisposable
+public sealed partial class AudioSystem : IDisposable
 {
     public const int DefaultMaxVoices = 64;
 
@@ -30,6 +30,9 @@ public sealed class AudioSystem : IDisposable
     private readonly TextWriter _log;
     private readonly HashSet<string> _missing = new(StringComparer.Ordinal);
 
+    /// <summary>Slots for voices outside the limits (<see cref="Voice.IsReserved"/>): rain and the layers of music.</summary>
+    private const int ReservedVoices = 48;
+
     // Twice MaxVoices: voices that are fading out after giving way keep their slot until silent.
     private readonly Voice[] _voices;
     private AudioScene _scene = AudioScene.Empty;
@@ -44,13 +47,14 @@ public sealed class AudioSystem : IDisposable
     private long _started;
 
     /// <summary>Owns neither <paramref name="backend"/> nor <paramref name="sounds"/>: dispose this first, then the bank, then the backend.</summary>
-    public AudioSystem(IAudioBackend backend, SoundBank sounds, TextWriter log, int maxVoices = DefaultMaxVoices)
+    public AudioSystem(IAudioBackend backend, SoundBank sounds, TextWriter log, int maxVoices = DefaultMaxVoices, MusicBank? music = null)
     {
         _backend = backend;
         _sounds = sounds;
         _log = log;
         MaxVoices = maxVoices;
-        _voices = new Voice[maxVoices * 2];
+        _voices = new Voice[maxVoices * 2 + ReservedVoices];
+        _music = new MusicPlayer(this, music);
     }
 
     public int MaxVoices { get; }
@@ -67,7 +71,7 @@ public sealed class AudioSystem : IDisposable
     /// <summary>What was measured for an automatic echo zone; null when there is none of that name.</summary>
     public EchoEstimate? EstimateOf(string zone) => _estimates.TryGetValue(zone, out var estimate) ? estimate : null;
 
-    /// <summary>Voices playing now, without those fading out.</summary>
+    /// <summary>Voices playing now that count against <see cref="MaxVoices"/>: without those fading out, rain and music.</summary>
     public int ActiveVoices
     {
         get
@@ -75,7 +79,7 @@ public sealed class AudioSystem : IDisposable
             var count = 0;
             foreach (ref readonly var voice in _voices.AsSpan())
             {
-                if (voice.IsActive)
+                if (voice.IsActive && !voice.IsReserved)
                     count++;
             }
             return count;
@@ -92,7 +96,11 @@ public sealed class AudioSystem : IDisposable
     {
         _mix = mix;
         _missing.Clear();
+        _told.Clear();
         ApplyVolumes();
+        if (mix.Occlusion is { } occlusion)
+            _backend.SetOcclusion(occlusion);
+        _rain.Stop(this);
     }
 
     /// <summary>The player's volumes: they multiply the mix's and stay when the mix is loaded again.</summary>
@@ -126,6 +134,8 @@ public sealed class AudioSystem : IDisposable
         StopSources();
         _sources = sources;
         _scene = scene;
+        _checkNames = true;
+        SceneVersion++;
         foreach (var name in _estimates.Keys.Where(name => !scene.Echoes.Any(zone => zone.Automatic && zone.Name == name)).ToArray())
             _estimates.Remove(name);
         MeasureEchoes(raycast);
@@ -157,7 +167,12 @@ public sealed class AudioSystem : IDisposable
     /// </summary>
     public VoiceId Play(string name, long tick, int source, in VoicePlacement placement, float strength = 1f) => Play(name, tick, source, placement, strength, out _);
 
-    private VoiceId Play(string name, long tick, int source, in VoicePlacement placement, float strength, out PostResult result)
+    private VoiceId Play(string name, long tick, int source, in VoicePlacement placement, float strength, out PostResult result) => Start(name, tick, source, placement, strength, new Entry(1f, false, 0), out result);
+
+    /// <summary>How a voice comes in: the gain it starts with, whether it is outside the limits, and when (<see cref="VoiceSettings.StartTime"/>).</summary>
+    private readonly record struct Entry(float Gain, bool IsReserved, long StartTime);
+
+    private VoiceId Start(string name, long tick, int source, in VoicePlacement placement, float strength, in Entry entry, out PostResult result)
     {
         result = PostResult.NoSound;
         var sound = _sounds.Find(name);
@@ -174,21 +189,45 @@ public sealed class AudioSystem : IDisposable
         var loudness = volume * definition.Attenuation.Gain(Vector3.Distance(placement.Position, _listener));
         // A loop may come into earshot later, a one-shot is over by then.
         var silent = !definition.Loop && loudness < Inaudible;
+        var occlusion = 0f;
+        // Rays only for one that has a chance: a source without a place asks again every frame.
+        if (!silent && IsOccludable(definition) && _hasListener && HasRoom(sound, definition.MaxInstances, loudness, out _) && HasRoom(null, MaxVoices, loudness, out _))
+        {
+            occlusion = Occluder.Blocked(Walls!, _listener, placement.Position, out _);
+            loudness *= OccludedGain(occlusion);
+        }
         // Slot first: nothing may give way to a voice that then cannot start.
         var slot = FreeSlot();
-        if (slot < 0 || silent || !MakeRoom(sound, definition.MaxInstances, loudness) || !MakeRoom(null, MaxVoices, loudness))
+        if (slot < 0 || silent || (!entry.IsReserved && (!MakeRoom(sound, definition.MaxInstances, loudness) || !MakeRoom(null, MaxVoices, loudness))))
         {
             Skipped++;
             result = silent ? PostResult.Inaudible : PostResult.GaveWay;
             return default;
         }
         result = PostResult.NoDevice;
-        var handle = _backend.Play(sound.Sample, new VoiceSettings(definition.Bus, volume, pitch, definition.Loop, definition.Attenuation, definition.Doppler), placement);
+        var handle = _backend.Play(sound.Sample, new VoiceSettings(definition.Bus, volume * entry.Gain, pitch, definition.Loop, definition.Attenuation, definition.Doppler, entry.StartTime), placement with { Occlusion = occlusion });
         if (!handle.IsValid)
             return default;
         result = PostResult.Played;
         ref var voice = ref _voices[slot];
-        voice = new Voice { Generation = voice.Generation + 1, Handle = handle, Sound = sound, Volume = volume, Attenuation = definition.Attenuation, Position = placement.Position, Order = ++_started };
+        voice = new Voice
+        {
+            Generation = voice.Generation + 1,
+            Handle = handle,
+            Sound = sound,
+            Volume = volume,
+            Attenuation = definition.Attenuation,
+            Position = placement.Position,
+            Velocity = placement.Velocity,
+            Order = ++_started,
+            Gain = entry.Gain,
+            GainTarget = entry.Gain,
+            IsReserved = entry.IsReserved,
+            Occlusion = occlusion,
+            OcclusionTarget = occlusion,
+            // Not all in one frame.
+            ProbeIn = ProbeSeconds * (1f + slot % 6 / 6f),
+        };
         return new VoiceId(slot, voice.Generation);
     }
 
@@ -200,8 +239,10 @@ public sealed class AudioSystem : IDisposable
         var slot = Find(id);
         if (slot < 0)
             return;
-        _voices[slot].Position = placement.Position;
-        _backend.Place(_voices[slot].Handle, placement);
+        ref var voice = ref _voices[slot];
+        voice.Position = placement.Position;
+        voice.Velocity = placement.Velocity;
+        _backend.Place(voice.Handle, placement with { Occlusion = voice.Occlusion });
     }
 
     /// <summary>Fades a voice out; does nothing when it has ended.</summary>
@@ -246,21 +287,25 @@ public sealed class AudioSystem : IDisposable
             if (voice.Handle.IsValid && _backend.IsFinished(voice.Handle))
                 Release(ref voice);
         }
-        for (var i = 0; i < _sources.Length; i++)
-        {
-            // Also restarts a source that was stopped for a reload or lost its place to louder voices.
-            if (!IsPlaying(_sources[i]))
-                _sources[i] = Play(_scene.Sources[i].Sound, 0, i, new VoicePlacement(_scene.Sources[i].Position));
-        }
+        // While the game stands still so do the slow changes, and they go on from there.
+        var passed = _paused ? 0f : deltaSeconds;
+        _rain.Update(this, passed);
+        UpdateSources();
+        _music.Update(passed);
+        UpdateVoices(passed);
     }
 
-    /// <summary>Hot reload of the .sound files (<see cref="SoundBank.Poll"/>); on a change the scene's sources start over with the new version.</summary>
+    /// <summary>Hot reload of the .sound and .music files; on a change the scene's sources, the rain and the music start over with the new version.</summary>
     public void ReloadSounds()
     {
-        if (!_sounds.Poll())
+        var changed = _sounds.Poll();
+        if (_music.Reload(changed))
+            _told.Clear();
+        if (!changed)
             return;
         _missing.Clear();
         StopSources();
+        _rain.Stop(this);
     }
 
     public void Dispose()
@@ -300,26 +345,34 @@ public sealed class AudioSystem : IDisposable
     /// </summary>
     private bool MakeRoom(Sound? sound, int limit, float loudness)
     {
+        if (!HasRoom(sound, limit, loudness, out var quietest))
+            return false;
+        if (quietest >= 0)
+            FadeOut(ref _voices[quietest], GiveWayFadeMs);
+        return true;
+    }
+
+    /// <summary>The decision of <see cref="MakeRoom"/> alone; <paramref name="quietest"/> is the voice that would give way, or -1.</summary>
+    private bool HasRoom(Sound? sound, int limit, float loudness, out int quietest)
+    {
         var count = 0;
-        var quietest = -1;
+        quietest = -1;
         var quietestLoudness = float.MaxValue;
         for (var i = 0; i < _voices.Length; i++)
         {
             ref readonly var voice = ref _voices[i];
-            if (!voice.IsActive || (sound != null && voice.Sound != sound))
+            if (!voice.IsActive || voice.IsReserved || (sound != null && voice.Sound != sound))
                 continue;
             count++;
-            var current = voice.Volume * voice.Attenuation.Gain(Vector3.Distance(voice.Position, _listener));
+            var current = voice.Volume * voice.Gain * OccludedGain(voice.Occlusion) * voice.Attenuation.Gain(Vector3.Distance(voice.Position, _listener));
             if (current > quietestLoudness || (current == quietestLoudness && voice.Order > _voices[quietest].Order))
                 continue;
             quietest = i;
             quietestLoudness = current;
         }
-        if (count < limit)
-            return true;
-        if (quietestLoudness > loudness)
-            return false;
-        FadeOut(ref _voices[quietest], GiveWayFadeMs);
+        if (count >= limit)
+            return quietestLoudness <= loudness;
+        quietest = -1;
         return true;
     }
 
@@ -360,8 +413,22 @@ public sealed class AudioSystem : IDisposable
         public float Volume;
         public Attenuation Attenuation;
         public Vector3 Position;
+        public Vector3 Velocity;
         public long Order;
         public bool Stopping;
+
+        /// <summary>Times <see cref="Volume"/>; moves to <see cref="GainTarget"/> by <see cref="GainSpeed"/> a second.</summary>
+        public float Gain;
+        public float GainTarget;
+        public float GainSpeed;
+
+        /// <summary>Neither counts against the limits nor gives way.</summary>
+        public bool IsReserved;
+
+        /// <summary>0 free, 1 blocked; moves to <see cref="OcclusionTarget"/>, which rays measure again in <see cref="ProbeIn"/> seconds.</summary>
+        public float Occlusion;
+        public float OcclusionTarget;
+        public float ProbeIn;
 
         public readonly bool IsActive => Handle.IsValid && !Stopping;
     }

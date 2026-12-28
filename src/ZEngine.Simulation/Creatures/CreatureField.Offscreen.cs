@@ -150,7 +150,8 @@ public sealed partial class CreatureField
         if (!_radiiChecked && _stream?.Source is { } source)
         {
             _radiiChecked = true;
-            if (offscreen.MaterializeRadius + FreezeRadius > source.Settings.ActiveRadius)
+            // A world kept whole has every cell active, whatever its radius says.
+            if (!source.Settings.IsResident && offscreen.MaterializeRadius + FreezeRadius > source.Settings.ActiveRadius)
                 throw new FormatException($"offscreen: materialize_radius {offscreen.MaterializeRadius} plus {FreezeRadius} m must not exceed the world's stream.active_radius {source.Settings.ActiveRadius}: a body would stand on cells that are not active");
         }
         var focus = Focus?.Invoke(world) ?? _stream?.FocusOf(world);

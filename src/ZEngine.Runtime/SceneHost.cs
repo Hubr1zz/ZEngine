@@ -69,22 +69,27 @@ public sealed class SceneHost
 
 /// <summary>
 /// Hot reload of a scene's text: polls the region and prefab files and swaps in the lights of the new text. Everything
-/// else (models, boxes, particles, creatures) is built once, so those changes need a restart.
+/// else (models, boxes, particles, creatures) is built once, so those changes need a restart. In a streamed world the cells
+/// are not cut again and nothing is baked again (<see cref="StreamSession.Rewrite"/>).
 /// </summary>
 public sealed class SceneWatcher
 {
     private readonly SceneHost _host;
+    private readonly StreamSession? _stream;
     private readonly string _path;
     private readonly int _modelLights;
     private ComposedScene _scene;
     private (DateTime Write, long Length)[] _stamps;
 
-    public SceneWatcher(SceneHost host, Scene scene)
+    /// <param name="stream">The streamed world that <paramref name="scene"/> is the picture of, or null for a scene loaded whole.</param>
+    public SceneWatcher(SceneHost host, Scene scene, StreamSession? stream = null)
     {
         _host = host;
+        _stream = stream;
         _scene = scene.Source!;
         _path = _scene.Files[0].Path;
-        _modelLights = scene.Lights.Count - SceneLoader.ReadLights(_scene).Count();
+        if (stream == null)
+            _modelLights = scene.Lights.Count - SceneLoader.ReadLights(_scene).Count();
         _stamps = Stamps();
     }
 
@@ -99,7 +104,7 @@ public sealed class SceneWatcher
         ComposedScene next;
         try
         {
-            next = _host.Load(_path);
+            next = _stream?.Rewrite(_host) ?? _host.Load(_path);
         }
         catch (IOException)
         {
@@ -114,10 +119,16 @@ public sealed class SceneWatcher
         }
         _scene = next;
         _stamps = Stamps();
-        renderer.SetLights([.. scene.Lights.Take(_modelLights), .. SceneLoader.ReadLights(next)]);
+        if (_stream == null)
+            renderer.SetLights([.. scene.Lights.Take(_modelLights), .. SceneLoader.ReadLights(next)]);
         renderer.SetPostZones(PostZones.FromScene(next));
         Reloaded?.Invoke(next);
-        Console.WriteLine($"scene: {_path} reloaded (lights, post zones and sound; restart for everything else)");
+        if (_stream == null)
+            Console.WriteLine($"scene: {_path} reloaded (lights, post zones and sound; restart for everything else)");
+        else if (_stream.FollowsLights)
+            Console.WriteLine($"scene: {_path} reloaded (lights, post zones and sound; the indirect light follows near the camera, everything else needs a restart, 间接光在相机附近跟上，其余改动要重开)");
+        else
+            Console.WriteLine($"scene: {_path} reloaded (lights, post zones and sound; the baked indirect light and everything else need a restart, 间接光和其余改动要重开)");
     }
 
     private bool Changed()

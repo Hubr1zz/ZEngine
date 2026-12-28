@@ -38,7 +38,7 @@ public sealed class WorldProbes
     public const float Reach = 16f;
 
     /// <summary>Change when the same region should give other probes; the version of the single scene's bake counts too.</summary>
-    private const int Version = 1;
+    private const int Version = 2;
 
     /// <summary>Bakes start only after the picture has been this one for a while: an editor makes a new one with every edit.</summary>
     private static readonly TimeSpan _quiet = TimeSpan.FromSeconds(0.8);
@@ -104,7 +104,7 @@ public sealed class WorldProbes
         _palette = palette;
         _materials = [.. materials, new Material("probes.closed", 0, 0f, Vector3.Zero, false) { DoubleSided = true }];
         _firstMaterial = firstMaterial;
-        _sun = [.. SceneLoader.ReadLights(content.Scene).Where(light => light.Type == LightType.Directional)];
+        _sun = content.Suns();
         _bakes = bakes;
         _log = log;
         _levels = ProbeBricks.LevelsFor(settings.ProbeSpacing, settings.ProbeMaxSpacing);
@@ -324,7 +324,8 @@ public sealed class WorldProbes
         foreach (var member in members)
         {
             var other = _content.Regions[member].Region;
-            text.Append(CultureInfo.InvariantCulture, $"region {other.Id} {other.Min} {other.Max}\n");
+            var lit = LitBox(member);
+            text.Append(CultureInfo.InvariantCulture, $"region {other.Id} {other.Min} {other.Max} lit {lit.Min} {lit.Max}\n");
             hash.AppendData(LightHash(member));
         }
         foreach (var passage in Closed(members))
@@ -380,7 +381,7 @@ public sealed class WorldProbes
         foreach (var probe in last)
             isStored[probe] = true;
         var isOwned = new bool[volume.Count];
-        var (from, to) = GridOf(owner);
+        var (from, to) = GridOf(region);
         WorkerPool.Shared.Run(new OwnJob(_content.Map, owner, volume, first, from, to, isOwned), volume.Count, 4096);
         var blocks = ProbeBlocks.Build(volume, first, isStored, isOwned);
         cancel.ThrowIfCancellationRequested();
@@ -403,10 +404,13 @@ public sealed class WorldProbes
         }
     }
 
-    /// <summary>First and last probe of the bricks a region with its padding lies in.</summary>
-    private ((int X, int Y, int Z) From, (int X, int Y, int Z) To) GridOf(Region region)
+    private (Vector3 Min, Vector3 Max) LitBox(int region) => _content.LitBox(region);
+
+    /// <summary>First and last probe of the bricks the lit part of a region lies in.</summary>
+    private ((int X, int Y, int Z) From, (int X, int Y, int Z) To) GridOf(int region)
     {
-        var (first, end) = ProbeBricks.Cover(region.Min, region.Max, Window.Spacing);
+        var (min, max) = LitBox(region);
+        var (first, end) = ProbeBricks.Cover(min, max, Window.Spacing);
         const int cells = ProbeBricks.BrickCells;
         return ((first.X * cells, first.Y * cells, first.Z * cells), (end.X * cells, end.Y * cells, end.Z * cells));
     }
@@ -423,13 +427,14 @@ public sealed class WorldProbes
         var scene = Gather(members, cancel);
         var bvh = TriangleBvh.FromScene(scene);
         cancel.ThrowIfCancellationRequested();
-        var (from, to) = GridOf(owner);
+        var (from, to) = GridOf(region);
         (int X, int Y, int Z) ringFirst = (from.X / cells - 1, from.Y / cells - 1, from.Z / cells - 1);
         (int X, int Y, int Z) ringEnd = (to.X / cells + 1, to.Y / cells + 1, to.Z / cells + 1);
         // No light is reflected where no member is.
-        var min = members.Select(i => _content.Regions[i].Region.Min).Aggregate(Vector3.Min);
-        var max = members.Select(i => _content.Regions[i].Region.Max).Aggregate(Vector3.Max);
-        var (first, end) = ProbeBricks.Cover(Vector3.Max(min, owner.Min - new Vector3(reach)), Vector3.Min(max, owner.Max + new Vector3(reach)), Window.Spacing);
+        var min = members.Select(i => LitBox(i).Min).Aggregate(Vector3.Min);
+        var max = members.Select(i => LitBox(i).Max).Aggregate(Vector3.Max);
+        var own = LitBox(region);
+        var (first, end) = ProbeBricks.Cover(Vector3.Max(min, own.Min - new Vector3(reach)), Vector3.Min(max, own.Max + new Vector3(reach)), Window.Spacing);
         first = (Math.Min(first.X, ringFirst.X), Math.Min(first.Y, ringFirst.Y), Math.Min(first.Z, ringFirst.Z));
         end = (Math.Max(end.X, ringEnd.X), Math.Max(end.Y, ringEnd.Y), Math.Max(end.Z, ringEnd.Z));
         var volume = ProbeBricks.TryCreateGrid(first, end, Window.Spacing, _levels, bvh) ?? ProbeBricks.TryCreateGrid(first = ringFirst, ringEnd, Window.Spacing, _levels, bvh);

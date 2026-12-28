@@ -16,11 +16,13 @@
     <!-- Only tests may put the game into a streamed world themselves; the game does not know the loader. -->
     <ProjectReference Include="..\..\src\ZEngine.Audio\ZEngine.Audio.csproj" />
     <ProjectReference Include="..\..\src\ZEngine.Render\ZEngine.Render.csproj" />
+    <ProjectReference Include="..\..\src\ZEngine.Runtime\ZEngine.Runtime.csproj" />
     <ProjectReference Include="..\..\src\ZEngine.Streaming\ZEngine.Streaming.csproj" />
     <ProjectReference Include="..\Empty\Empty.csproj" />
   </ItemGroup>
   <!-- The state contract every game's modules are checked against (docs/模拟状态与回放格式.md 第 2 节). -->
   <ItemGroup>
+    <Compile Include="..\..\tests\ZEngine.Tests\AudioKit.cs" Link="Linked\AudioKit.cs" />
     <Compile Include="..\..\tests\ZEngine.Tests\StateContract.cs" Link="Linked\StateContract.cs" />
   </ItemGroup>
   <ItemGroup>

@@ -4,6 +4,7 @@ using ZEngine.Core;
 using ZEngine.Core.Scenes;
 using ZEngine.Render;
 using ZEngine.Simulation;
+using ZEngine.Streaming;
 
 namespace ZEngine.Runtime;
 
@@ -45,8 +46,6 @@ public sealed class CreatureView
     private readonly float[] _moverDistances = new float[PresentationMovers.Max];
     private Vector3[] _chunkCenters = [];
     private float[] _chunkRadii = [];
-    private Vector3 _chase;
-    private bool _hasChase;
 
     private CreatureView(IGame game, ComposedScene source, Func<string, ParamFile> load, CreatureField field, List<CreatureRigParams> rigParams, List<string> planFiles, List<(string Path, string FullPath)> gameFiles, AnimationBudgetParams budget, ulong seed, WorldFile? world)
     {
@@ -119,15 +118,19 @@ public sealed class CreatureView
 
     public static bool IsScene(IGame game, string name) => game.Scenes.ContainsKey(name);
 
+    /// <summary>The file of scene <paramref name="sceneName"/> of <paramref name="game"/>; throws when it is not there.</summary>
+    public static string PathOf(IGame game, string sceneName, string? root) => ContentPaths.Resolve(game.Scenes[sceneName], root) ?? throw new FileNotFoundException($"scene file not found: {game.Scenes[sceneName]}");
+
     /// <summary>
-    /// Loads scene <paramref name="sceneName"/> of <paramref name="game"/> and every file it reads (strict) under
+    /// Loads scene <paramref name="sceneName"/> of <paramref name="game"/> whole (one that cannot be a world yet,
+    /// <see cref="SingleRegion.WholeOnly"/>) and every file it reads (strict) under
     /// <paramref name="root"/>, and builds the render scene: lights, cameras, models and boxes of the scene text plus the
     /// terrain mesh. The game builds one world here to learn the field's layout (terrain, plans, creatures); the body
     /// files are the plans of the scene's creatures (<see cref="CreatureSetup.PlanPaths"/>).
     /// </summary>
     public static CreatureView Load(string? root, IGame game, SceneHost host, string sceneName, ulong seed)
     {
-        var scenePath = ContentPaths.Resolve(game.Scenes[sceneName], root) ?? throw new FileNotFoundException($"scene file not found: {game.Scenes[sceneName]}");
+        var scenePath = PathOf(game, sceneName, root);
         var source = host.Load(scenePath);
         var view = Load(root, game, source, seed);
         var scene = SceneLoader.Load(source, host.AssetRoot, Console.Out);
@@ -167,7 +170,6 @@ public sealed class CreatureView
     /// <summary>A world of the scene with a fresh animator, posed for the spawn state.</summary>
     public World CreateWorld(ulong seed, int tickRate)
     {
-        _hasChase = false;
         var world = NewWorld(seed, tickRate);
         var field = world.Get<CreatureField>()!;
         _bodies = new CreatureBodies(_planOf, field.Capacity);
@@ -368,27 +370,5 @@ public sealed class CreatureView
             _chunkRadii[c] = creature.Plan.Chunks[c].Radius;
         }
         AoMath.AppendChain(_chunkCenters.AsSpan(0, chunks.Length), _chunkRadii.AsSpan(0, chunks.Length), _capsules);
-    }
-
-    /// <summary>Camera behind, beside (three-quarter view) and above a creature, looking at its middle; the anchor eases toward the body so steps do not shake it.</summary>
-    public CameraPose Chase(World world, int index, float deltaSeconds)
-    {
-        var field = world.Get<CreatureField>()!;
-        var creature = field.Creatures[index];
-        var center = field.PositionOf(index);
-        var forward = creature.Frame.Forward with { Y = 0f };
-        if (forward.LengthSquared() < 1e-4f)
-            forward = Vector3.UnitZ;
-        forward = Vector3.Normalize(forward);
-        var side = Vector3.Cross(Vector3.UnitY, forward);
-        var desired = center - forward * 1.0f + side * 1.0f + new Vector3(0f, 0.8f, 0f);
-        if (!_hasChase)
-        {
-            _chase = desired;
-            _hasChase = true;
-        }
-        _chase = Vector3.Lerp(_chase, desired, 1f - MathF.Exp(-2.5f * deltaSeconds));
-        var (yaw, pitch) = MathUtil.YawPitchFromForward(center - _chase);
-        return new CameraPose(_chase, yaw, pitch);
     }
 }

@@ -37,10 +37,13 @@ public sealed class Replay
     private const int MinTickDigits = 6;
     private const string Comment = "# ZEngine replay. Format: docs/模拟状态与回放格式.md\n";
 
-    private Replay(InputLayout layout, int tickRate, ulong seed, string? startState, ImmutableArray<InputFrame> inputs, ulong? endHash, ReplayScene? scene = null)
+    private readonly bool _isStreamed;
+
+    private Replay(InputLayout layout, int tickRate, ulong seed, string? startState, ImmutableArray<InputFrame> inputs, ulong? endHash, ReplayScene? scene = null, bool isStreamed = false)
     {
         Layout = layout;
         Scene = scene;
+        _isStreamed = scene != null && isStreamed;
         TickRate = tickRate;
         Seed = seed;
         StartState = startState;
@@ -61,8 +64,8 @@ public sealed class Replay
     /// <summary>The scene it was recorded in, or null (recorded without one, or by an older version).</summary>
     public ReplayScene? Scene { get; }
 
-    /// <summary>True when it starts from a seed inside a streamed world (<see cref="StartScene"/>).</summary>
-    public bool StartsInScene => StartState == null && Scene is { } scene && WorldFile.IsWorld(scene.Path);
+    /// <summary>True when it starts from a seed inside the streamed world of its scene (<see cref="StartScene"/>).</summary>
+    public bool StartsInScene => StartState == null && _isStreamed;
 
     /// <summary>Input of each tick, in order; <c>Inputs[i]</c> drives the i-th step after the start.</summary>
     public ImmutableArray<InputFrame> Inputs { get; }
@@ -88,7 +91,16 @@ public sealed class Replay
     }
 
     /// <summary>The same replay with the scene it was recorded in; a <c>.world</c> makes a replay from a seed start in it.</summary>
-    public Replay InScene(ReplayScene scene) => new(Layout, TickRate, Seed, StartState, Inputs, EndHash, scene);
+    public Replay InScene(ReplayScene scene) => InScene(scene, WorldFile.IsWorld(scene.Path));
+
+    /// <summary>The same replay with the scene it was recorded in.</summary>
+    /// <param name="isStreamed">The scene ran as a streamed world (a <c>.world</c>, or a <c>.scene</c> as a world of one region): a replay from a seed starts in it.</param>
+    public Replay InScene(ReplayScene scene, bool isStreamed)
+    {
+        if (!isStreamed && WorldFile.IsWorld(scene.Path))
+            throw new ArgumentException($"{scene.Path} is a world and always streams", nameof(isStreamed));
+        return new Replay(Layout, TickRate, Seed, StartState, Inputs, EndHash, scene, isStreamed);
+    }
 
     /// <summary>
     /// The world before the first input; <paramref name="game"/> must be the game the replay was recorded with. If it has a
@@ -204,10 +216,12 @@ public sealed class Replay
             throw new FormatException($"replay: replay.start must be '{StartSeed}', '{StartScene}' or '{StartInline}', got '{startMode}'");
         else if (startReader.Keys.Any())
             throw new FormatException("replay: start.* keys require replay.start = inline");
-        else if ((startMode == StartScene) != (scene is { } named && WorldFile.IsWorld(named.Path)))
-            throw new FormatException($"replay: replay.start = {StartScene} goes with a replay.scene that is a {WorldFile.Extension} file, and only with one");
+        else if (startMode == StartScene && scene == null)
+            throw new FormatException($"replay: replay.start = {StartScene} needs a replay.scene to start in");
+        else if (startMode == StartSeed && scene is { } named && WorldFile.IsWorld(named.Path))
+            throw new FormatException($"replay: a replay.scene that is a {WorldFile.Extension} file goes with replay.start = {StartScene}");
 
-        return new Replay(game.Input, tickRate, seed, startState, ReadInputs(game.Input, new ParamReader(file, InputPrefix), ticks), endHash, scene);
+        return new Replay(game.Input, tickRate, seed, startState, ReadInputs(game.Input, new ParamReader(file, InputPrefix), ticks), endHash, scene, startMode == StartScene || (scene is { } streamed && WorldFile.IsWorld(streamed.Path)));
     }
 
     // Only changes are written: an action appears at a tick when its value differs from the previous tick (tick 0

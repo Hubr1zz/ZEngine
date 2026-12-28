@@ -3,15 +3,19 @@ using ZEngine.Core.Scenes;
 using ZEngine.Render;
 using ZEngine.Simulation;
 
-namespace ZEngine.Runtime;
+namespace ZEngine.Streaming;
 
-/// <summary>Draws the procedural ground (<see cref="TerrainComponent"/>) and its blocks: a mesh derived from the scene text.</summary>
+/// <summary>
+/// Draws the procedural ground (<see cref="TerrainComponent"/>) and its blocks: a mesh derived from the scene text, the
+/// very triangles the creatures stand on. A scene loaded whole gets it added; the regions of a world get it in their cells.
+/// </summary>
 public static class TerrainView
 {
     private static readonly Vector4 TerrainColor = new(0.42f, 0.4f, 0.36f, 1f);
     private static readonly Vector4 BlockColor = new(0.5f, 0.47f, 0.42f, 1f);
 
-    // The last one built: the editor asks after every edit, mostly for the same ground.
+    // The last one built: the editor asks after every edit, mostly for the same ground. Regions are derived on several threads.
+    private static readonly Lock _lock = new();
     private static string _text = "";
     private static Mesh? _ground;
     private static Mesh? _blocks;
@@ -21,11 +25,11 @@ public static class TerrainView
     {
         if (!source.Each<TerrainComponent>().Any())
             return;
-        Build(source);
+        var (ground, blocks) = Build(source);
         var material = scene.DefaultMaterialIndex();
-        Place(_ground!, TerrainColor);
-        if (_blocks != null)
-            Place(_blocks, BlockColor);
+        Place(ground, TerrainColor);
+        if (blocks != null)
+            Place(blocks, BlockColor);
 
         void Place(Mesh mesh, Vector4 color)
         {
@@ -39,17 +43,21 @@ public static class TerrainView
         }
     }
 
-    private static void Build(ComposedScene source)
+    private static (Mesh Ground, Mesh? Blocks) Build(ComposedScene source)
     {
         var text = source.ContentText("terrain", "terrain_block");
-        if (_ground != null && text == _text)
-            return;
-        var terrain = new Terrain(TerrainDesc.FromScene(source));
-        var (vertices, indices) = terrain.BuildMesh();
-        var heightfieldTriangles = terrain.Resolution * terrain.Resolution * 2;
-        _ground = FlatMesh("creature.terrain", vertices, indices, 0, heightfieldTriangles);
-        _blocks = indices.Length / 3 == heightfieldTriangles ? null : FlatMesh("creature.blocks", vertices, indices, heightfieldTriangles, indices.Length / 3);
-        _text = text;
+        lock (_lock)
+        {
+            if (_ground != null && text == _text)
+                return (_ground, _blocks);
+            var terrain = new Terrain(TerrainDesc.FromScene(source));
+            var (vertices, indices) = terrain.BuildMesh();
+            var heightfieldTriangles = terrain.Resolution * terrain.Resolution * 2;
+            _ground = FlatMesh("creature.terrain", vertices, indices, 0, heightfieldTriangles);
+            _blocks = indices.Length / 3 == heightfieldTriangles ? null : FlatMesh("creature.blocks", vertices, indices, heightfieldTriangles, indices.Length / 3);
+            _text = text;
+            return (_ground, _blocks);
+        }
     }
 
     // Unwelded triangles with face normals (flat shading) for triangles [first, end) of the terrain mesh.

@@ -33,6 +33,13 @@ public abstract class BoxWindow(float cell, int tileCells)
     /// <summary>Edge of a tile (m).</summary>
     public float TileSize { get; } = cell * tileCells;
 
+    /// <summary>
+    /// What the window is there for (m), or null. Along an axis where this fits with a tile to spare on either side, the
+    /// window stays around its middle wherever the camera is: a world smaller than the window has no edge of the window, and
+    /// none of the fading towards it, inside. Set before the first <see cref="Follow"/>.
+    /// </summary>
+    public (Vector3 Min, Vector3 Max)? Content { get; set; }
+
     /// <summary>The covered tile with the lowest coordinates.</summary>
     public (int X, int Y, int Z) First => _first;
 
@@ -74,7 +81,7 @@ public abstract class BoxWindow(float cell, int tileCells)
     public (int X, int Y, int Z) Target(Vector3 camera)
     {
         var at = camera / TileSize;
-        return (Moved(_first.X, at.X, Side), Moved(_first.Y, at.Y, Levels), Moved(_first.Z, at.Z, Side));
+        return (Moved(_first.X, at.X, Side, 0), Moved(_first.Y, at.Y, Levels, 1), Moved(_first.Z, at.Z, Side, 2));
     }
 
     /// <summary>Nothing is covered before the first move.</summary>
@@ -116,8 +123,11 @@ public abstract class BoxWindow(float cell, int tileCells)
     /// <summary>First texel of a tile in the texture.</summary>
     public (int X, int Y, int Z) Texel((int X, int Y, int Z) tile) => (Wrapped(tile.X, Side) * tileCells, Wrapped(tile.Y, Levels) * tileCells, Wrapped(tile.Z, Side) * tileCells);
 
-    private int Moved(int first, float at, int count)
+    private int Moved(int first, float at, int count, int axis)
     {
+
+        if (Content is { } content && (content.Max[axis] - content.Min[axis]) / TileSize <= count - 2)
+            return (int)MathF.Round((content.Min[axis] + content.Max[axis]) * 0.5f / TileSize) - count / 2;
         if (_placed && MathF.Abs(at - (first + count / 2)) <= Slack)
             return first;
         return (int)MathF.Round(at) - count / 2;

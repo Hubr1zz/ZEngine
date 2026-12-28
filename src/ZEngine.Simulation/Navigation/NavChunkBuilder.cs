@@ -12,17 +12,24 @@ namespace ZEngine.Simulation;
 /// its two sides enclose it: one seen from behind, the other not seen from the front (an open sheet has solid below it,
 /// a single-sided wall behind it); (3) every solid voxel face of the chunk next to a free voxel becomes a node, moved onto
 /// the triangle it came from; (4) each face has one neighbor per tangent direction (inner corner, flat, or outer edge),
-/// plus diagonals on flat faces; (5) neighbors in other chunks become portal crossings: per run of crossings of at most
-/// <see cref="NavBuildParams.Portal"/> voxels one pair is kept. Pure function of its inputs: fixed iteration order, no
-/// hashing of references, no randomness.
+/// plus diagonals on flat faces; (5) every node learns how big a body fits on it (<see cref="NavClearance"/>); (6) neighbors
+/// in other chunks become portal crossings: per run of crossings of at most <see cref="NavBuildParams.Portal"/> voxels the
+/// widest pair is kept, and one more for every other wide place a body could reach only through a narrower one. Pure
+/// function of its inputs: fixed iteration order, no hashing of references, no randomness.
 /// </summary>
 public static class NavChunkBuilder
 {
     /// <summary>Bumped whenever the same input would give a different chunk (invalidates cached files and states).</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
-    /// <summary>Voxels read around the chunk: one leaf. Also the largest clearance a node can have.</summary>
-    public const int Margin = 4;
+    /// <summary>Voxels read around the chunk, whole leaves: enough to measure the clearance of a node one voxel outside it.</summary>
+    public const int Margin = 12;
+
+    /// <summary>Clearance steps per voxel: a node's clearance is the radius of the largest ball that fits on it, in this fraction of a voxel.</summary>
+    public const int ClearancePerVoxel = NavClearance.PerVoxel;
+
+    /// <summary>Largest clearance a node can have, in steps: a body wider than this needs a coarser grid.</summary>
+    public const int MaxClearance = NavClearance.MaxVoxels * NavClearance.PerVoxel;
 
     private readonly record struct Crossing(float Depth, sbyte Sign, int Triangle);
 
@@ -30,7 +37,7 @@ public static class NavChunkBuilder
 
     // A crossing into another chunk, with the key both sides sort it by: the neighbor, the two face directions (lower
     // cell first), and the world voxel of the lower cell's node.
-    private readonly record struct Pair(int Own, int Offset, int TwinVoxel, int TwinDirection, LinkKind Kind, int Length, int FirstDirection, int SecondDirection, int FirstX, int FirstY, int FirstZ);
+    private readonly record struct Pair(int Own, int Offset, int TwinVoxel, int TwinDirection, LinkKind Kind, int Length, int Clearance, int FirstDirection, int SecondDirection, int FirstX, int FirstY, int FirstZ);
 
     public static NavChunk Build(CellId cell, NavBuildParams build, INavGeometry geometry)
     {
@@ -377,18 +384,17 @@ public static class NavChunkBuilder
                         faceBits[direction][block] |= 1UL << bit;
                         var face = new Face(x, y, z, direction);
                         var (position, normal) = Snap(face);
-                        var free = 1;
-                        while (free < Margin && !IsSolid(x + Step(direction, 0) * (free + 1), y + Step(direction, 1) * (free + 1), z + Step(direction, 2) * (free + 1)))
-                            free++;
                         faces.Add(face);
                         positions.Add(position);
                         normals.Add(normal);
                         classes.Add((byte)Classify(normal));
-                        clearance.Add((byte)free);
                     }
                 }
                 directionBase[direction + 1] = faces.Count;
             }
+            var wide = Clearances();
+            for (var node = 0; node < faces.Count; node++)
+                clearance.Add((byte)wide.Measure(faces[node].X, faces[node].Y, faces[node].Z, positions[node], normals[node]));
             var count = faces.Count;
             if (count > NavNode.MaxIndex)
                 throw new FormatException($"navigation: chunk {_cell} has {count} nodes, more than {NavNode.MaxIndex}; use larger cells or smaller chunks");
@@ -419,7 +425,7 @@ public static class NavChunkBuilder
                         flat[node * 4 + k] = isFlat;
                         continue;
                     }
-                    pairs.Add(CrossingTo(node, faces[node], other, positions[node], normals[node]));
+                    pairs.Add(CrossingTo(node, faces[node], other, positions[node], normals[node], clearance[node], wide));
                 }
             }
 
@@ -467,9 +473,34 @@ public static class NavChunkBuilder
             }
         }
 
+        // Every face of the grid, chunk and margin: what a body can touch.
+        private NavClearance Clearances()
+        {
+            var wide = new NavClearance(_extent, _build.Cell);
+            for (var z = 1; z < _extent - 1; z++)
+            {
+                for (var y = 1; y < _extent - 1; y++)
+                {
+                    for (var x = 1; x < _extent - 1; x++)
+                    {
+                        if (!IsSolid(x, y, z))
+                            continue;
+                        for (var direction = 0; direction < 6; direction++)
+                        {
+                            if (!IsFace(x, y, z, direction))
+                                continue;
+                            var (position, normal) = Snap(new Face(x, y, z, direction));
+                            wide.Add(x, y, z, position, normal);
+                        }
+                    }
+                }
+            }
+            return wide;
+        }
+
         // The crossing from an own node to a face of another chunk. The neighbor computes the same crossing from its side:
         // same kind, same length, same key.
-        private Pair CrossingTo(int node, Face own, Face other, Vector3 position, Vector3 normal)
+        private Pair CrossingTo(int node, Face own, Face other, Vector3 position, Vector3 normal, int clearance, NavClearance wide)
         {
             var ox = other.X < Margin ? -1 : other.X - Margin >= _size ? 1 : 0;
             var oy = other.Y < Margin ? -1 : other.Y - Margin >= _size ? 1 : 0;
@@ -482,13 +513,16 @@ public static class NavChunkBuilder
             // Kind and length are measured from the lower cell's node, so both sides get the same numbers.
             var kind = ownFirst ? Corner(position, normal, otherPosition, otherNormal) : Corner(otherPosition, otherNormal, position, normal);
             var length = ownFirst ? Length(position, otherPosition) : Length(otherPosition, position);
-            return new Pair(node, (oz + 1) * 9 + (oy + 1) * 3 + ox + 1, twinVoxel, other.Direction, kind, length, first.Direction, second.Direction, first.X + _first[0], first.Y + _first[1], first.Z + _first[2]);
+            var narrower = Math.Min(clearance, wide.Measure(other.X, other.Y, other.Z, otherPosition, otherNormal));
+            return new Pair(node, (oz + 1) * 9 + (oy + 1) * 3 + ox + 1, twinVoxel, other.Direction, kind, length, narrower, first.Direction, second.Direction, first.X + _first[0], first.Y + _first[1], first.Z + _first[2]);
         }
 
         /// <summary>
-        /// Of every run of crossings one pair stays: crossings to the same neighbor with the same face directions whose
+        /// Of every run of crossings few pairs stay: crossings to the same neighbor with the same face directions whose
         /// lower-cell voxels lie in the same tile of <see cref="NavBuildParams.Portal"/> voxels and touch one another form a
-        /// run; its middle one (in voxel order) is the portal. Both chunks see the same crossings, so both keep the same pairs.
+        /// run. The widest one is a portal (of equally wide ones that nearest to the middle, in voxel order), and so is the
+        /// widest of every part that is cut off by narrower crossings: whatever the size of a body, each stretch of the run
+        /// it fits through has a portal it fits through. Both chunks see the same crossings, so both keep the same pairs.
         /// </summary>
         private (int[] Nodes, int[] LinkStart, NavPortalLink[] Links) Portals(List<Pair> pairs)
         {
@@ -522,14 +556,16 @@ public static class NavChunkBuilder
                         var from = pairs[run[next]];
                         for (var i = start; i < end; i++)
                         {
-                            if (runOf[i] >= 0 || Math.Abs(pairs[i].FirstX - from.FirstX) + Math.Abs(pairs[i].FirstY - from.FirstY) + Math.Abs(pairs[i].FirstZ - from.FirstZ) != 1)
+                            if (runOf[i] >= 0 || !Touch(from, pairs[i]))
                                 continue;
                             runOf[i] = seed;
                             run.Add(i);
                         }
                     }
                     run.Sort();
-                    kept.Add(pairs[run[run.Count / 2]]);
+                    var middle = run[run.Count / 2];
+                    run.Sort((p, q) => pairs[p].Clearance != pairs[q].Clearance ? pairs[q].Clearance.CompareTo(pairs[p].Clearance) : Math.Abs(p - middle) != Math.Abs(q - middle) ? Math.Abs(p - middle).CompareTo(Math.Abs(q - middle)) : p.CompareTo(q));
+                    KeepWidest(pairs, run, kept);
                 }
                 start = end;
             }
@@ -550,6 +586,34 @@ public static class NavChunkBuilder
             linkStart.Add(kept.Count);
             return ([.. nodes], [.. linkStart], links);
         }
+
+        // `run` is sorted from wide to narrow: a crossing that touches no wider one is the widest of its part.
+        private static void KeepWidest(List<Pair> pairs, List<int> run, List<Pair> kept)
+        {
+            Span<bool> reached = stackalloc bool[run.Count];
+            for (var i = 0; i < run.Count; i++)
+            {
+                if (reached[i])
+                    continue;
+                kept.Add(pairs[run[i]]);
+                // Everything of the same width that hangs together with it belongs to the same part; what is narrower is
+                // reached through it or through another wider one.
+                Spread(pairs, run, reached, i);
+            }
+        }
+
+        private static void Spread(List<Pair> pairs, List<int> run, Span<bool> reached, int from)
+        {
+            reached[from] = true;
+            for (var i = 0; i < run.Count; i++)
+            {
+                if (!reached[i] && pairs[run[i]].Clearance <= pairs[run[from]].Clearance && Touch(pairs[run[from]], pairs[run[i]]))
+                    Spread(pairs, run, reached, i);
+            }
+        }
+
+        // The lower-cell voxels are one step apart.
+        private static bool Touch(Pair p, Pair q) => Math.Abs(p.FirstX - q.FirstX) + Math.Abs(p.FirstY - q.FirstY) + Math.Abs(p.FirstZ - q.FirstZ) == 1;
 
         private static bool SameGroup(Pair p, Pair q, int tile) => p.Offset == q.Offset && p.FirstDirection == q.FirstDirection && p.SecondDirection == q.SecondDirection && FloorDiv(p.FirstX, tile) == FloorDiv(q.FirstX, tile) && FloorDiv(p.FirstY, tile) == FloorDiv(q.FirstY, tile) && FloorDiv(p.FirstZ, tile) == FloorDiv(q.FirstZ, tile);
 

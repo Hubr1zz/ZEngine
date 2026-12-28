@@ -69,7 +69,8 @@ creature.limb.pair.1.phase = 0
 # navigation (S8, docs/S8攀爬导航.md): a climber: walls cost a little more than ground, ceilings twice as much.
 # surface.*.cost is cost per meter on that kind of surface, link.*.cost is meters of travel one such link is worth;
 # use is allowed, unwanted (only when no allowed route exists) or forbidden. Drops are forbidden until a body can let go.
-creature.nav.clearance = 0.25
+creature.nav.radius = 0.1
+creature.nav.grid = main
 creature.nav.max_drop = 3
 creature.nav.lookahead = 0.5
 creature.nav.require_return = 0

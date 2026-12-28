@@ -30,7 +30,10 @@ public static class PlayerControls
 {
     [Id("player.move")] public const string Move = "player.move";
 
-    public static ImmutableArray<InputAction> All { get; } = [new(Move, InputKind.Axis2D), new(PlaceholderActions.Jump, InputKind.Button)];
+    /// <summary>Turns the third-person camera (<see cref="IGame.LookControl"/>); the simulation never sees it.</summary>
+    [Id("player.look")] public const string Look = "player.look";
+
+    public static ImmutableArray<InputAction> All { get; } = [new(Move, InputKind.Axis2D), new(PlaceholderActions.Jump, InputKind.Button), new(Look, InputKind.Axis2D)];
 }
 
 /// <summary>

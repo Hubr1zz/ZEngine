@@ -9,7 +9,7 @@ namespace ZEngine.Runtime;
 
 /// <summary>
 /// Sound of a window run: opens the playback device (or the silent null backend), loads the <c>audio/</c> folder of the
-/// game's assets (<c>sounds/*.sound</c>, <c>mix.params</c>) and the sounds of the other content folders, takes zones and
+/// game's assets (<c>sounds/*.sound</c>, <c>music/*.music</c>, <c>mix.params</c>) and the sounds of the other content folders, takes zones and
 /// sources from the scene's components and follows the camera; the events of each tick reach <see cref="System"/> through
 /// the play session's <see cref="Presentation"/>. The texts hot
 /// reload; a file with an error is reported as <c>file:line: problem</c> and the previous version stays.
@@ -36,9 +36,10 @@ public sealed class AudioHost : IDisposable
     {
         _backend = silent ? new NullAudioBackend() : MiniaudioBackend.CreateOrNull(Console.Out);
         _bank = new SoundBank(_backend, [.. contentFolders.Select(folder => Path.Combine(folder, Folder, "sounds"))], Console.Out);
-        System = new AudioSystem(_backend, _bank, Console.Out);
+        var music = new MusicBank(Path.Combine(contentFolders[0], Folder, "music"), _bank, Console.Out);
+        System = new AudioSystem(_backend, _bank, Console.Out, music: music);
         _mix = new AudioTextFile<AudioMix>(Path.Combine(contentFolders[0], Folder, "mix.params"), AudioMix.Parse, AudioMix.Default, System.SetMix);
-        Console.WriteLine($"audio: {_backend.Name}; {_bank.Count} sound(s)");
+        Console.WriteLine($"audio: {_backend.Name}; {_bank.Count} sound(s), {music.Tracks.Count} track(s) of music");
     }
 
     public AudioSystem System { get; }

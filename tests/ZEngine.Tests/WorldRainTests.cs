@@ -157,6 +157,24 @@ public sealed class WorldRainTests : IDisposable
         Assert.Equal(0.1f, At(_folder.Open(settings, new StringWriter(), ("yard", text)).Rain!, 0, Vector3.Zero).Height, 3);
     }
 
+    /// <summary>The second box of falling rain lies where the camera looks, along the ground whatever the pitch, and begins at the camera or behind it.</summary>
+    [Fact]
+    public void TheRainFallsAheadOfTheCamera()
+    {
+        var at = new Vector3(5f, 1f, -3f);
+        foreach (var yaw in (ReadOnlySpan<float>)[0f, 0.8f, 2.5f, -2f])
+        {
+            foreach (var pitch in (ReadOnlySpan<float>)[-1.2f, 0f, 0.9f])
+            {
+                var middle = RainScene.WorldFallCenter(new CameraPose(at, yaw, pitch));
+                Assert.Equal(at.Y + RainScene.WorldFallOffset.Y, middle.Y, 4);
+                Assert.Equal(RainScene.WorldFallAhead, Vector3.Dot(middle - at, ZEngine.Core.MathUtil.ForwardFromYawPitch(yaw, 0f)), 4);
+                Assert.Equal(RainScene.WorldFallAhead, Vector3.Distance(middle, at with { Y = middle.Y }), 4);
+                Assert.True(MathF.Max(MathF.Abs(middle.X - at.X), MathF.Abs(middle.Z - at.Z)) <= RainScene.WorldFallExtent.X + 1e-3f);
+            }
+        }
+    }
+
     [Fact]
     public void TheWindowKeepsItsTilesWhileItMovesAndDoesNotGoToAndFro()
     {
@@ -275,9 +293,10 @@ public sealed unsafe class WorldRainGpuTests : IDisposable
     [Fact]
     public void DropsFallInTheYardNotInTheCellarAndDripsFollowTheCamera()
     {
-        var text = RainWorldFolder.Region("yard", Vector3.Zero, new Vector3(200f)) + RainWorldFolder.Box("ground", new Vector3(0f, -0.1f, 0f), new Vector3(160f, 0.2f, 40f)) + RainWorldFolder.Box("cellar", new Vector3(0f, -5.1f, 0f), new Vector3(160f, 0.2f, 40f));
+        var text = RainWorldFolder.Region("yard", Vector3.Zero, new Vector3(200f)) + RainWorldFolder.Box("ground", new Vector3(0f, -0.1f, 0f), new Vector3(160f, 0.2f, 80f)) + RainWorldFolder.Box("cellar", new Vector3(0f, -5.1f, 0f), new Vector3(160f, 0.2f, 80f));
         foreach (var x in (ReadOnlySpan<float>)[-60f, 0f, 60f])
             text += RainWorldFolder.Box($"roof_{x + 60f:0}", new Vector3(x, 3f, 0f), new Vector3(4f, 0.2f, 4f));
+        // The ground reaches further than the rain ahead of the cameras (32 m): past its edge the rain would fall by the cellar, in the open.
         var yard = new CameraPose(new Vector3(-60f, 1.7f, 8f), 0f, 0f);
         var cellar = yard with { Position = new Vector3(-60f, -2.5f, 8f) };
         var other = yard with { Position = new Vector3(60f, 1.7f, 8f) };
@@ -315,6 +334,27 @@ public sealed unsafe class WorldRainGpuTests : IDisposable
         }
     }
 
+    /// <summary>Rain over all the map is a thing of a scene loaded whole. A world that is told to rain so says that it cannot, and does not rain another way without a word.</summary>
+    [Fact]
+    public void AWorldRefusesRainOverTheWholeMap()
+    {
+        var text = RainWorldFolder.Region("yard", Vector3.Zero, new Vector3(10f)) + RainWorldFolder.Box("ground", Vector3.Zero, new Vector3(10f, 0.2f, 10f));
+        Assert.Equal([RainScene.FallName, RainScene.FallAheadName], Falls(""));
+        Assert.Equal([RainScene.FallName, RainScene.FallAheadName], Falls("rain.fall_follow = 1\n"));
+        Assert.Contains("rain.fall_follow = 0", Assert.Throws<FormatException>(() => Add("rain.fall_follow = 0\n")).Message);
+
+        string[] Falls(string line) => [.. Add(line).Select(emitter => emitter.Name).Where(name => !name.StartsWith(RainScene.DripPrefix, StringComparison.Ordinal))];
+
+        IReadOnlyList<ParticleEmitter> Add(string line)
+        {
+            var file = Params("rain.enabled = 1\nrain.fall_type = rain\nparticle.enabled = 1\nparticle.types = particles\n" + line);
+            var scene = Present(RainScene.ReadSettings(file, null)!, true, ("yard", text));
+            ParticleScene.ApplyIfPresent(scene, file, 1, null, TextWriter.Null);
+            RainScene.AddWorldEmitters(scene, file, Path.Combine(TestRepo.Root, "testbed/assets"), TextWriter.Null);
+            return scene.Particles!.Emitters;
+        }
+    }
+
     /// <summary>In a window: frames that move the windows of the rain map and the moisture field and upload their tiles allocate nothing on the render thread.</summary>
     [Fact]
     public void MovingTheWindowAllocatesNoManagedMemory()
@@ -330,6 +370,7 @@ public sealed unsafe class WorldRainGpuTests : IDisposable
         using var renderer = new Renderer(gpu, scene, target.Format, TextWriter.Null);
         var window = scene.RainWindow!;
         var damp = scene.MoistureWindow!;
+        StreamedView.Unpin(scene);
         var frame = 0;
         var moves = 0;
         for (var i = 0; i < 120; i++)

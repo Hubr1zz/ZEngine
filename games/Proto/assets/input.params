@@ -13,6 +13,10 @@ pad.deadzone.player.move = 0.15
 key.player.jump = space
 pad.player.jump = south
 
+# 转视角（第三人称相机）。鼠标是按住右键拖动，不用在这里绑；转多快在 camera.params
+pad.player.look = right_stick
+pad.deadzone.player.look = 0.15
+
 # 菜单动作：不进模拟和回放。ui.menu 随时有效，其余只在菜单打开时有效。
 # 摇杆推过 deadzone 才算按下一次方向。
 key.ui.up = up

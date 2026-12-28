@@ -7,7 +7,7 @@ namespace ZEngine.Audio;
 internal static unsafe partial class Native
 {
     /// <summary>Must equal ZA_ABI_VERSION in zaudio.c; raise both on any change to a signature or struct.</summary>
-    public const int AbiVersion = 1;
+    public const int AbiVersion = 2;
 
     private const string Library = "zaudio";
 
@@ -26,6 +26,8 @@ internal static unsafe partial class Native
         public int Bus;
         public int Attenuation;
         public int Loop;
+        public float Occlusion;
+        public ulong StartTime;
     }
 
     [LibraryImport(Library)]
@@ -56,6 +58,9 @@ internal static unsafe partial class Native
     public static partial nint zaudio_sample_decode(byte* data, ulong size, int* result);
 
     [LibraryImport(Library)]
+    public static partial nint zaudio_sample_stream(byte* data, ulong size, int* result);
+
+    [LibraryImport(Library)]
     public static partial void zaudio_sample_info(nint sample, ulong* frameCount, uint* channels, uint* sampleRate);
 
     [LibraryImport(Library)]
@@ -66,6 +71,15 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library)]
     public static partial void zaudio_voice_move(nint voice, float px, float py, float pz, float vx, float vy, float vz);
+
+    [LibraryImport(Library)]
+    public static partial void zaudio_voice_volume(nint voice, float volume);
+
+    [LibraryImport(Library)]
+    public static partial void zaudio_voice_occlude(nint voice, float blocked);
+
+    [LibraryImport(Library)]
+    public static partial ulong zaudio_time(nint audio);
 
     [LibraryImport(Library)]
     public static partial void zaudio_voice_stop(nint voice, uint fadeMilliseconds);
@@ -87,6 +101,9 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library)]
     public static partial void zaudio_set_bus_paused(nint audio, int bus, int paused);
+
+    [LibraryImport(Library)]
+    public static partial void zaudio_set_occlusion(nint audio, float cutoff, float volume);
 
     [LibraryImport(Library)]
     public static partial void zaudio_set_reverb(nint audio, float wet, float decay, float damping, float preDelay);

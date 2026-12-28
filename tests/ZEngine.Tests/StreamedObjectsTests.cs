@@ -176,6 +176,7 @@ public sealed class StreamedObjectsTests(ITestOutputHelper output) : IDisposable
         var settings = StreamedView.Settings(true, 16);
         using var live = _world.Open(settings, false, Rooms(Home, 0f, Movable));
         live.World.Probes!.BakeAll();
+        StreamedView.Unpin(live.World.Scene);
         live.Settle(InRoom, settings);
         var (frame, moves, first) = (0, 0, live.World.Scene.GiWindow!.First);
         for (var i = 0; i < 480; i++)

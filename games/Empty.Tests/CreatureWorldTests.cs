@@ -165,9 +165,12 @@ public sealed class CreatureWorldTests
     public void EveryActionIsBoundOnKeyboardAndGamepad()
     {
         var file = ParamFile.Load(Path.Combine(Root, _game.InputMap));
+        Assert.Equal(EmptyControls.Look, _game.LookControl);
         foreach (var id in _game.Controls.Select(action => action.Id))
         {
-            Assert.Contains(file.Keys, key => key.StartsWith("key.", StringComparison.Ordinal) && key.EndsWith("." + id, StringComparison.Ordinal));
+            // The camera is turned with the mouse (right button held, read by the host), not with keys.
+            if (id != _game.LookControl)
+                Assert.Contains(file.Keys, key => key.StartsWith("key.", StringComparison.Ordinal) && key.EndsWith("." + id, StringComparison.Ordinal));
             Assert.True(file.TryGetString("pad." + id, out _), string.Create(CultureInfo.InvariantCulture, $"no gamepad control for {id}"));
         }
     }

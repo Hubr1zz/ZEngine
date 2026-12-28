@@ -21,3 +21,4 @@ tests/ZEngine.Tests/Snapshots/*.wgsl text eol=lf
 *.style text eol=lf
 # D28 sounds
 *.sound text eol=lf
+*.music text eol=lf

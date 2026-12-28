@@ -45,6 +45,8 @@ public sealed class EmptyGame : IGame
 
     public string InputMap => AssetFolder + "/input.params";
 
+    public string LookControl => EmptyControls.Look;
+
     public string AssetRoot => AssetFolder;
 
     /// <summary>
@@ -100,7 +102,7 @@ public sealed class EmptyGame : IGame
         return InputFrame.Neutral(Input).WithAxis(EmptyActions.MoveX, move.X).WithAxis(EmptyActions.MoveZ, move.Y);
     }
 
-    /// <summary>What a world of this game shows beyond its scene text: wanderers call, spouts are off for a while. The rain is not here: it is state (<see cref="EmptyRain"/>).</summary>
+    /// <summary>What a world of this game shows beyond its scene text: wanderers call and are a danger nearby, spouts are off for a while. The rain is not here: it is state (<see cref="EmptyRain"/>).</summary>
     [PerformanceSensitive("docs/性能与资源设计.md#7")]
     public void Present(World world, IPresentation show)
     {

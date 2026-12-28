@@ -121,6 +121,7 @@ entity.sun.transform.position = 0 0 0
 entity.sun.transform.rotation = -33.6054 -154.9831 0
 entity.sun.transform.scale = 1 1 1
 entity.sun.light.bounce_row = none
+entity.sun.light.changes = 0
 entity.sun.light.color = 1 0.95 0.85
 entity.sun.light.follow_sky = 0
 entity.sun.light.inner_cone = 0

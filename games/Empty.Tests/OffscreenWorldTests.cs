@@ -18,14 +18,14 @@ public sealed class OffscreenWorldTests
 
     private static readonly EmptyGame _game = new();
 
-    /// <summary>The committed world, opened with a cache folder of its own.</summary>
+    /// <summary>A committed world (the ecology unless told), opened with a cache folder of its own.</summary>
     internal sealed class Ecology : IDisposable
     {
         private readonly string _cache = Path.Combine(Path.GetTempPath(), "zengine-tests", $"ecology-{Guid.NewGuid():N}");
         private readonly LoadQueue _queue;
         private readonly CellSource _cells;
 
-        public Ecology(int slowdown = 1)
+        public Ecology(int slowdown = 1, string path = WorldPath)
         {
             var registry = new ComponentRegistry();
             CoreComponents.Register(registry);
@@ -33,7 +33,7 @@ public sealed class OffscreenWorldTests
             AudioComponents.Register(registry);
             SimulationComponents.Register(registry);
             _game.RegisterComponents(registry);
-            File = WorldFile.Load(Path.Combine(Root, WorldPath));
+            File = WorldFile.Load(Path.Combine(Root, path));
             Scene = ComposedScene.Load(File, new PrefabLibrary(registry));
             var content = WorldContent.Open(File, Scene, Root, _cache, TextWriter.Null);
             _queue = new LoadQueue(slowdown: slowdown);
@@ -65,7 +65,7 @@ public sealed class OffscreenWorldTests
         }
     }
 
-    private static string Root { get; } = FindRoot();
+    internal static string Root { get; } = FindRoot();
 
     private static string FindRoot()
     {

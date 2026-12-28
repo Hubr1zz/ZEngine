@@ -369,7 +369,7 @@ public sealed unsafe partial class Renderer : IDisposable
         if (ProbesFromHost)
             return;
 #endif
-        var isRealtime = settings.ProbeRealtime && _refusedGrid != (settings.ProbeSpacing, settings.ProbeMaxSpacing, settings.ProbeMaxCount);
+        var isRealtime = settings.ProbeRealtime == true && _refusedGrid != (settings.ProbeSpacing, settings.ProbeMaxSpacing, settings.ProbeMaxCount);
         if (isRealtime != _scene.Probes.IsWritable || (isRealtime && LacksClosedState(settings)))
             _probeKey = null;
         // Real-time probes need a new bake for geometry and settings only, not for lights.
@@ -612,7 +612,7 @@ public sealed unsafe partial class Renderer : IDisposable
             _particlePass.SetThrottle(RainScene.StormName, settings.Rain.StormShare(weather.Rain));
         }
         SetSplashes(settings.Rain);
-        _rainEmitters?.Update(_particlePass, camera.Position, weather, settings.Rain, _clock.Steps * RenderClock.StepSeconds);
+        _rainEmitters?.Update(_particlePass, camera, weather, settings.Rain, _clock.Steps * RenderClock.StepSeconds);
         _storm.Values = Storm(settings, weather, atmosphere[AtmosphereField.ProbeSkyIntensity]);
         _bloom.Enabled = bloomOn;
         _smaa.Enabled = settings.SmaaEnabled && settings.DebugView == DebugView.None;

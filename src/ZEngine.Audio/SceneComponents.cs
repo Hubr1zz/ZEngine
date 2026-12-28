@@ -70,4 +70,27 @@ public record struct SoundSourceComponent()
 {
     [Field("sound", Asset = ".sound", Hint = "放哪个声音")]
     public string Sound = "";
+
+    [Field("on", Hint = "开局就响；游戏可以在运行中开关")]
+    public bool On = true;
+
+    [Field("volume", Min = 0, Max = 1, Hint = "乘在 .sound 的音量上")]
+    public float Volume = 1f;
+
+    [Field("follow_rain", Hint = "只在下雨时响，雨越大越响（屋檐流水）")]
+    public bool FollowsRain = false;
+}
+
+/// <summary>What a region sounds like as a whole; on the entity with the <c>region</c>. See <see cref="RegionSound"/>.</summary>
+[Component("region_sound", Hint = "区域的声音：放哪首曲子，雨声听起来怎样。和 region 放在同一个实体上")]
+public record struct RegionSoundComponent()
+{
+    [Field("music", Hint = "曲子的名字（audio/music/<名字>.music）；default 用 mix.params 的 audio.music，none 是不放")]
+    public string Music = MusicTrack.Default;
+
+    [Field("rain", Min = 0, Max = 1, Hint = "这里听得到多少雨声；深处的房间写 0")]
+    public float Rain = 1f;
+
+    [Field("sky", Hint = "雨声按露天还是屋里：auto 自己看头顶有没有东西，很高的屋顶写 roof")]
+    public SkyMode Sky = SkyMode.Auto;
 }

@@ -321,6 +321,21 @@ public sealed unsafe partial class VoxelGi
     /// <summary>How much a light counts by its place in the window.</summary>
     private float ShareAt(Vector3 position, Vector3 low) => Math.Clamp(Inside(position, low, low + new Vector3(BoxWindow.Side, BoxWindow.Levels, BoxWindow.Side) * _window!.TileSize) / LightFade, 0f, 1f);
 
+    /// <summary>
+    /// How much of the beam of a lamp the window takes: as <see cref="ShareAt"/>, of the point that lies deepest in the window
+    /// among those it shines at (<see cref="Reach"/>), so a lamp that stands outside and shines in counts. What stands
+    /// between it and the window is not known and casts no shadow in the beam.
+    /// </summary>
+    private float BeamShare(in Light light, Vector3 low)
+    {
+        var high = low + new Vector3(BoxWindow.Side, BoxWindow.Levels, BoxWindow.Side) * _window!.TileSize;
+        var (first, last) = Reach(light with { Range = light.VolRange > 0f ? light.VolRange : light.Range });
+        // Only the air where the world has something to light counts (TakeBeams).
+        if (_window.Content is { } content && (Vector3.Min(last, content.Max) - Vector3.Max(first, content.Min)) is var overlap && MathF.Min(overlap.X, MathF.Min(overlap.Y, overlap.Z)) <= 0f)
+            return 0f;
+        return Math.Clamp(Inside(Vector3.Clamp((low + high) * 0.5f, first, last), low, high) / LightFade, 0f, 1f);
+    }
+
     /// <summary>Distance to the nearest side of a box, less than 0 outside.</summary>
     private static float Inside(Vector3 point, Vector3 low, Vector3 high)
     {

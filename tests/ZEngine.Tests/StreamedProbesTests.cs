@@ -27,9 +27,11 @@ public sealed class StreamedProbesTests(ITestOutputHelper output) : IDisposable
         _folder.Dispose();
     }
 
-    private WorldPresentation Present(RenderSettings settings, bool waitForAll, params (string Name, string Text)[] regions)
+    private WorldPresentation Present(RenderSettings settings, bool waitForAll, params (string Name, string Text)[] regions) => Present(settings, new VoxelGiTests.OutputWriter(output), waitForAll, regions);
+
+    private WorldPresentation Present(RenderSettings settings, TextWriter log, bool waitForAll, params (string Name, string Text)[] regions)
     {
-        var world = new WorldPresentation(_folder.Open(null, new StringWriter(), null, WorldProbeTests.Passages, regions), Colours, _queue, waitForAll, new VoxelGiTests.OutputWriter(output), true, (_bakes, settings));
+        var world = new WorldPresentation(_folder.Open(null, new StringWriter(), null, WorldProbeTests.Passages, regions), Colours, _queue, waitForAll, log, true, (_bakes, settings));
         world.Scene.PaletteOpen = Colours;
         return world;
     }
@@ -106,6 +108,85 @@ public sealed class StreamedProbesTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(before, changed.Draw(camera, settings));
         Assert.Equal(oldSh, changed.Probes.Read().Sh);
         Assert.Equal(oldAux, changed.Probes.Read().Aux);
+    }
+
+    /// <summary>
+    /// probe.realtime is not written: a world in which nothing changes holds nothing for it and looks as with 0; the first lamp
+    /// that is no longer as baked turns it on, and the picture is then the one of a world that had it on from the start.
+    /// </summary>
+    [Fact]
+    public void WithoutTheKeyItTurnsOnWithTheFirstLampThatChanges()
+    {
+        var (unwritten, on, off) = (Settings(), Settings(), Settings(false));
+        unwritten.ProbeRealtime = null;
+        var home = new Vector3(6f, 3f, 0f);
+        var camera = new CameraPose(new Vector3(10.5f, 2f, 2f), 90f * MathUtil.DegToRad, -0.1f);
+        var world = Present(unwritten, true, Rooms(home, 50f));
+        using var view = new View(world, false);
+        var before = view.Draw(camera, unwritten);
+        Assert.False(world.Scene.GiWindow!.IsWanted);
+        Assert.Equal(0, view.Probes.VideoBytes);
+        Assert.False(view.Probes.IsBusy);
+        using (var never = new View(Present(off, true, Rooms(home, 50f)), false))
+            Assert.Equal(never.Draw(camera, off), before);
+
+        Change(world, new LightChange { Brightness = 0f });
+        var changed = view.Draw(camera, unwritten);
+        Assert.True(world.Scene.GiWindow.IsWanted);
+        Assert.True(view.Probes.VideoBytes > 0);
+        var always = Present(on, true, Rooms(home, 50f));
+        using var expected = new View(always, false);
+        expected.Draw(camera, on);
+        Change(always, new LightChange { Brightness = 0f });
+        var wanted = expected.Draw(camera, on);
+        var (toWanted, toBefore) = (Difference(changed, wanted), Difference(changed, before));
+        output.WriteLine($"picture {toWanted:F3} from the one that was on from the start, {toBefore:F3} from before (of 255)");
+        Assert.True(toWanted < 0.05 && toWanted < 0.05 * toBefore, $"picture {toWanted:F3} from the one that was on from the start, {toBefore:F3} from before");
+    }
+
+    /// <summary>
+    /// probe.realtime is not written: when the game changes a lamp without light.changes, the log names it and says what to
+    /// write; with it the real-time probes were on from the start and nothing is said.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALampThatTheGameChangesWithoutTheMarkIsNamed(bool isMarked)
+    {
+        var settings = Settings();
+        settings.ProbeRealtime = null;
+        var rooms = WorldProbeTests.Rooms();
+        if (isMarked)
+            rooms[0].Text += "entity.a_lamp.light.changes = 1\n";
+        var log = new StringWriter();
+        var world = Present(settings, log, true, rooms);
+        using var view = new View(world, false);
+        view.Draw(InRoom, settings);
+        Assert.Equal(isMarked, world.Scene.GiWindow!.IsWanted);
+        Change(world, new LightChange { Brightness = 0.5f });
+        view.Draw(InRoom, settings);
+        output.WriteLine(log.ToString());
+        Assert.True(world.Scene.GiWindow.IsWanted);
+        Assert.Equal(!isMarked, log.ToString().Contains("write entity.a_lamp.light.changes = 1", StringComparison.Ordinal));
+    }
+
+    /// <summary>probe.realtime is not written: a light shaft, a lamp that the text says the game changes, or a thing that moves and shades, turns it on when the world is opened; 0 keeps it off.</summary>
+    [Theory]
+    [InlineData("entity.a_lamp.light.changes = 1\n", true)]
+    [InlineData("entity.a_sun.light.type = directional\nentity.a_sun.light.changes = 1\n", false)]
+    [InlineData("entity.a_lamp.light.scatter_intensity = 5\n", true)]
+    [InlineData("entity.a_crate.movable.indirect = 1\n", true)]
+    [InlineData("entity.a_crate.movable.indirect = 0\n", false)]
+    [InlineData("", false)]
+    public void WithoutTheKeyAShaftOrAMovingThingTurnsItOnAtOnce(string lines, bool isWanted)
+    {
+        var settings = Settings();
+        settings.ProbeRealtime = null;
+        var rooms = WorldProbeTests.Rooms();
+        rooms[0].Text += RainWorldFolder.Box("a_crate", new Vector3(3f, 0.5f, 1f), new Vector3(0.5f)) + lines;
+        Assert.Equal(isWanted, Present(settings, true, rooms).Scene.GiWindow!.IsWanted);
+        settings.ProbeRealtime = false;
+        Assert.Null(Present(settings, true, rooms).Scene.GiWindow);
     }
 
     /// <summary>At night a lamp that follows the sky (light.follow_sky) has less light to move, on surfaces and in the probes; a plain one has all of it.</summary>
@@ -203,6 +284,7 @@ public sealed class StreamedProbesTests(ITestOutputHelper output) : IDisposable
         world.Probes!.BakeAll();
         Change(world, change);
         using var live = new View(world, true);
+        Unpin(world.Scene);
         var at = new Vector3(2f, 2f, 2f);
         live.Settle(InRoom with { Position = at }, settings);
         var window = world.Scene.GiWindow!;
@@ -263,6 +345,7 @@ public sealed class StreamedProbesTests(ITestOutputHelper output) : IDisposable
         var world = Present(settings, false, WorldProbeTests.Rooms());
         world.Probes!.BakeAll();
         using var live = new View(world, true);
+        Unpin(world.Scene);
         live.Settle(InRoom, settings);
         var (frame, moves, first) = (0, 0, world.Scene.GiWindow!.First);
         for (var i = 0; i < 480; i++)

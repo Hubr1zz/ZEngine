@@ -73,6 +73,34 @@ public sealed class StreamingTests
         }
     }
 
+    /// <summary>A scene file streams when it was run as a world of one region; the replay says which, since its name does not.</summary>
+    [Fact]
+    public void AReplayInASingleSceneSaysWhetherItStartsInItsWorld()
+    {
+        var game = WalkGame.Instance;
+        var scene = new ReplayScene("testbed/assets/thin_walls.scene", 7);
+        using var world = game.CreateWorld(1, FixedTimestep.DefaultTickRate);
+        var replay = Replay.FromSeed(game, 1, world.TickRate, Enumerable.Range(0, 20).Select(tick => Script(tick)), world.ComputeHash());
+        var whole = replay.InScene(scene);
+        var streamed = replay.InScene(scene, isStreamed: true);
+        Assert.False(whole.StartsInScene);
+        Assert.True(streamed.StartsInScene);
+        Assert.Contains("replay.start = seed\n", whole.ToText());
+        Assert.Contains("replay.start = scene\n", streamed.ToText());
+        foreach (var written in (Replay[])[whole, streamed])
+        {
+            var parsed = Replay.Parse(game, written.ToText());
+            Assert.Equal(written.ToText(), parsed.ToText());
+            Assert.Equal(written.StartsInScene, parsed.StartsInScene);
+            Assert.Equal(scene, parsed.Scene);
+        }
+        // A world always streams, and a start in a scene needs one.
+        Assert.Throws<ArgumentException>(() => replay.InScene(new ReplayScene(OpenWorld.ThreeRooms, 7), isStreamed: false));
+        var inWorld = replay.InScene(new ReplayScene(OpenWorld.ThreeRooms, 7)).ToText();
+        Assert.Throws<FormatException>(() => Replay.Parse(game, inWorld.Replace("replay.start = scene", "replay.start = seed", StringComparison.Ordinal)));
+        Assert.Throws<FormatException>(() => Replay.Parse(game, replay.ToText().Replace("replay.start = seed", "replay.start = scene", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void TheWalkCanBeExportedAtAnyTickAndContinued()
     {
@@ -149,6 +177,92 @@ public sealed class StreamingTests
         var stream = world.Get<WorldStream>()!;
         Assert.Equal(CellPhase.Active, stream.Cells[CellId.Of(there, 16f)].Phase);
         Assert.All(stream.Cells.Where(cell => cell.Key.X < 10), cell => Assert.Equal(CellPhase.Released, cell.Value.Phase));
+    }
+
+    [Fact]
+    public void AWorldKeptWholeHasEveryCellActiveFromTheStartAndGivesNoneBack()
+    {
+        var far = new CellId(40, 0, 0);
+        var source = new FakeCells(WorldStreamSettings.Resident()) { Known = [new CellId(0, 0, 0), far] };
+        using var world = NewFakeWorld(source);
+        var stream = world.Get<WorldStream>()!;
+        Assert.Equal(2, stream.Cells.Count);
+        Assert.Equal(new CellState(CellPhase.Active, 0), stream.Cells[far]);
+        Assert.Contains(far, source.Waited);
+        var state = world.ComputeHash();
+        world.Get<Walker>()!.Position = new Vector3(5000f, 8f, 8f);
+        Run(world, 200);
+        Assert.Equal(2, stream.Cells.Count);
+        Assert.All(stream.Cells.Values, cell => Assert.Equal(new CellState(CellPhase.Active, 0), cell));
+        Assert.Equal(2, source.Held.Count);
+        Assert.NotEqual(state, world.ComputeHash());
+    }
+
+    [Fact]
+    public void AWorldKeptWholeReadFromAStateIsBoundWithTheSameCells()
+    {
+        var source = new FakeCells(WorldStreamSettings.Resident()) { Known = [new CellId(0, 0, 0), new CellId(40, 0, 0)] };
+        string text;
+        ulong hash;
+        using (var world = NewFakeWorld(source))
+        {
+            Run(world, 5);
+            text = world.ExportState();
+            hash = world.ComputeHash();
+        }
+        Assert.Empty(source.Held);
+        using var again = WalkGame.Instance.ImportState(text);
+        again.Get<WorldStream>()!.Bind(again, source, WalkGame.Instance.Player);
+        Assert.Equal(2, source.Held.Count);
+        Assert.Equal(hash, again.ComputeHash());
+    }
+
+    [Fact]
+    public void TheGroundAnswersWhereNoCellDoesAndIsNoState()
+    {
+        using var world = NewFakeWorld(new FakeCells(WorldStreamSettings.Default));
+        var stream = world.Get<WorldStream>()!;
+        var hash = world.ComputeHash();
+        var version = stream.ActiveVersion;
+        // Above every cell of the fake world, whose cells lie in a row at height 0 to 16.
+        var above = new Vector3(8f, 100f, 8f);
+        var down = new Vector3(0f, -10f, 0f);
+        Assert.False(stream.Raycast(above, down, out _));
+        Assert.False(stream.SphereContact(above, 1f, out _, out _));
+
+        stream.SetGround(new Floor());
+        Assert.NotEqual(version, stream.ActiveVersion);
+        Assert.Equal(hash, world.ComputeHash());
+        Assert.True(stream.Raycast(above, down, out var hit));
+        Assert.Equal(Floor.Hit, hit);
+        Assert.True(stream.SphereContact(above, 1f, out var normal, out var depth));
+        Assert.Equal((Vector3.UnitY, 0.5f), (normal, depth));
+        // Inside an active cell, whose solid stops every ray where it starts: the nearer hit wins.
+        Assert.True(stream.Raycast(new Vector3(8f, 8f, 8f), down, out hit));
+        Assert.Equal(0f, hit.Fraction);
+
+        stream.SetGround(null);
+        Assert.False(stream.Raycast(above, down, out _));
+    }
+
+    [Fact]
+    public void EveryThreadGetsItsOwnQueryOfTheGround()
+    {
+        using var world = NewFakeWorld(new FakeCells(WorldStreamSettings.Resident()));
+        var stream = world.Get<WorldStream>()!;
+        var floor = new Floor();
+        stream.SetGround(floor);
+        var threads = stream.Threads(3)!;
+        Assert.Equal(2, floor.Queries);
+        Assert.Same(stream, threads[0]);
+        for (var thread = 0; thread < 3; thread++)
+        {
+            Assert.True(threads[thread].Raycast(Vector3.Zero, -Vector3.UnitY, out var hit));
+            Assert.Equal(Floor.Hit, hit);
+        }
+        // Asked again, nothing new is made.
+        stream.Threads(3);
+        Assert.Equal(2, floor.Queries);
     }
 
     [Theory]
@@ -378,6 +492,11 @@ public sealed class StreamingTests
 
         public bool Contains(CellId cell) => cell is { Y: 0, Z: 0 };
 
+        /// <summary>What a world kept whole holds.</summary>
+        public CellId[] Known { get; init; } = [];
+
+        public IEnumerable<CellId> All => Known;
+
         public void Request(CellId cell) => Assert.True(Held.Add(cell));
 
         public ISurfaceQuery Wait(CellId cell, long? tick)
@@ -388,6 +507,33 @@ public sealed class StreamingTests
         }
 
         public void Release(CellId cell) => Assert.True(Held.Remove(cell));
+    }
+
+    /// <summary>Solids of no cell: answers every ray and every sphere the same, from any thread.</summary>
+    private sealed class Floor : ISurfaceQuery, IThreadedSurface
+    {
+        public static readonly SurfaceHit Hit = new(new Vector3(1f, 2f, 3f), Vector3.UnitY, 0.25f);
+
+        public int Queries { get; private set; }
+
+        public ISurfaceQuery CreateQuery()
+        {
+            Queries++;
+            return new Floor();
+        }
+
+        public bool Raycast(Vector3 origin, Vector3 delta, out SurfaceHit hit)
+        {
+            hit = Hit;
+            return true;
+        }
+
+        public bool SphereContact(Vector3 center, float radius, out Vector3 normal, out float depth)
+        {
+            normal = Vector3.UnitY;
+            depth = 0.5f;
+            return true;
+        }
     }
 
     private sealed class Solid : ISurfaceQuery

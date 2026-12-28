@@ -10,6 +10,14 @@ namespace ZEngine.Tests;
 /// <summary>What the tests of the real-time probes of a streamed world share: small worlds, their pictures and their probes.</summary>
 internal static unsafe class StreamedView
 {
+    /// <summary>Lets the windows follow the camera though the rooms of a test fit into them (<see cref="BoxWindow.Content"/>): for what a moving window does.</summary>
+    public static void Unpin(Scene scene)
+    {
+        scene.ProbeWindow?.Content = null;
+        scene.GiWindow?.Content = null;
+        scene.MoistureWindow?.Content = null;
+    }
+
     private const int Width = 320;
     private const int Height = 180;
     private const int Side = BoxWindow.Side * ProbeWindow.TileCells;

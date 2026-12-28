@@ -20,7 +20,7 @@ namespace ZEngine.Streaming;
 internal static class RegionBuilder
 {
     /// <summary>Change when the same region should give different cells or the file layout changes: rebuilds every cache.</summary>
-    public const int Version = 7;
+    public const int Version = 9;
 
     private sealed class Part
     {
@@ -68,7 +68,7 @@ internal static class RegionBuilder
     }
 
     /// <param name="region">The entities of the region only, at their places in the world.</param>
-    /// <param name="scene"><paramref name="region"/> loaded.</param>
+    /// <param name="scene"><paramref name="region"/> loaded, with the ground of its terrain (<see cref="TerrainView"/>): drawn from the cells like any mesh, while the creatures stand on the terrain itself (<see cref="CreatureField.Connect"/>).</param>
     /// <param name="dressing">Its cards and decals, world coordinates; null = none.</param>
     /// <param name="assetRoot">What the paths of the atlases are stored relative to.</param>
     /// <param name="cache">Receives the meshes and textures under their keys.</param>
@@ -103,7 +103,12 @@ internal static class RegionBuilder
         var infos = parts.Select(pair => new PartInfo(pair.Key, pair.Value.Entities.Count, pair.Value.Instances.Count, pair.Value.Lights.Count, CountsOf(pair.Value), pair.Value.ColliderIndices.Count / 3, pair.Value.MeshBytes, pair.Value.Min, pair.Value.Max, 0, 0)).ToArray();
         var meshes = data.SelectMany(part => part.Instances).Select(instance => instance.Mesh).Distinct().ToArray();
         var common = dressing == null ? null : new RegionDressing(Relative(dressing.FoliageAtlas), Relative(dressing.DecalAtlas), dressing.Materials, dressing.Gates.Count > 0 || dressing.Decals.Any(decal => decal.Gate != default));
-        return (new RegionIndex("", [.. scene.Materials], textures, meshes, infos, common), data);
+        // A loaded scene has what its models bring first, then what its components say (SceneLoader.Load).
+        var modelLights = scene.Lights.Count - SceneLoader.ReadLights(region).Count();
+        var modelCameras = scene.Cameras.Count - region.Each<CameraComponent>().Count();
+        var suns = scene.Lights.Take(modelLights).Where(light => light.Type == LightType.Directional).ToArray();
+        (Vector3 Min, Vector3 Max)? lit = scene.Instances.Count == 0 ? null : ProbeBaker.ProbeBounds(scene);
+        return (new RegionIndex("", [.. scene.Materials], textures, meshes, infos, common) { ModelSuns = suns, ModelCameras = [.. scene.Cameras.Take(modelCameras)], Lit = lit }, data);
 
         string Relative(string path) => Path.GetRelativePath(assetRoot, path).Replace('\\', '/');
 

@@ -112,6 +112,19 @@ public sealed class WorldMoistureTests : IDisposable
         Assert.Equal((224, 96, 32), window.Texel((-1, -1, 9)));
     }
 
+    /// <summary>Around a world that is smaller than the window the window stands still, along every axis where the world fits with a tile to spare; along the others it follows the camera.</summary>
+    [Fact]
+    public void AWindowLargerThanTheWorldStaysAroundIt()
+    {
+        // Tiles of 16 m, 8 x 4 x 8 of them. The world: 30 m wide around x = 25, 20 m high around y = 10, and 200 m long.
+        var window = new MoistureWindow(_settings) { Content = (new Vector3(10f, 0f, -100f), new Vector3(40f, 20f, 100f)) };
+        Assert.True(window.Follow(new Vector3(500f, 300f, 0f)));
+        Assert.Equal((-2, -1, -4), window.First);
+        Assert.False(window.Follow(new Vector3(-500f, -300f, 11f)));
+        Assert.True(window.Follow(new Vector3(0f, 0f, 13f)));
+        Assert.Equal((-2, -1, -3), window.First);
+    }
+
     private static void LoadAll(MoistureWindow window)
     {
         for (var i = 0; i < MoistureWindow.Tiles; i++)

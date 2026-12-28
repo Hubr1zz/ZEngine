@@ -18,6 +18,7 @@ public sealed class SceneTextTests
         entity.lamp.transform.rotation = 0 90 0 @tuned
         entity.lamp.transform.scale = 1 1 1
         entity.lamp.light.bounce_row = none
+        entity.lamp.light.changes = 0
         entity.lamp.light.color = 1 0.95 0.85
         entity.lamp.light.follow_sky = 0
         entity.lamp.light.inner_cone = 0
@@ -54,7 +55,7 @@ public sealed class SceneTextTests
         Assert.Equal(Canonical, Parse(file.ToText()).ToText());
         Assert.Equal(Canonical, Parse(Canonical.Replace("\n", "\r\n")).ToText());
         var intensity = file.Get("entity.lamp").Values[new FieldPath("", "light", "intensity")];
-        Assert.Equal(("1200.5", true, "# by ear", "# brighter than it looks", 13), (intensity.Text, intensity.Tuned, intensity.Comment, intensity.Lead, intensity.Line));
+        Assert.Equal(("1200.5", true, "# by ear", "# brighter than it looks", 14), (intensity.Text, intensity.Tuned, intensity.Comment, intensity.Lead, intensity.Line));
     }
 
     [Fact]

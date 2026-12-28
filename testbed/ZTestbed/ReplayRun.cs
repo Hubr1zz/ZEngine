@@ -25,8 +25,21 @@ internal static class ReplayRun
         try
         {
             var replay = Replay.Parse(game, File.ReadAllText(path));
-            using var stream = OpenWorld(replay, options, root, game);
-            using var world = replay.CreateStartWorld(game);
+            // A recording says whether its scene file streamed: by its start, or by the stream in the state it starts from.
+            // One made when a scene file was still loaded whole is replayed without a stream, or its hash would not come back.
+            var inline = replay.StartState == null ? null : replay.CreateStartWorld(game);
+            StreamSession? opened;
+            try
+            {
+                opened = OpenWorld(replay, inline == null ? replay.StartsInScene : inline.Get<WorldStream>() != null, options, root, game);
+            }
+            catch
+            {
+                inline?.Dispose();
+                throw;
+            }
+            using var stream = opened;
+            using var world = inline ?? CreateStartWorld(replay, stream, game, root);
             stream?.Attach(world, game);
             if (replay.StartState == null)
                 ContentPaths.LoadRates(world, root, game);
@@ -71,8 +84,8 @@ internal static class ReplayRun
         }
     }
 
-    // Compares the scene with the one recorded, and opens it when it is a streamed world.
-    private static StreamSession? OpenWorld(Replay replay, Options options, string? root, IGame game)
+    // Compares the scene with the one recorded, and opens it when it is a streamed world: a .world, or a .scene that streamed in the recording.
+    private static StreamSession? OpenWorld(Replay replay, bool isStreamed, Options options, string? root, IGame game)
     {
         if (replay.Scene is not { } recorded)
             return null;
@@ -84,11 +97,24 @@ internal static class ReplayRun
             return null;
         }
         var host = new SceneHost(game, root, TestContent.Folders);
-        var stream = WorldFile.IsWorld(path) ? StreamSession.Open(path, host, root, false, options.LoadSlowdown, null) : null;
+        var stream = isStreamed || WorldFile.IsWorld(path) ? StreamSession.OpenFile(path, host, root, false, options.LoadSlowdown, null) : null;
+        if (isStreamed && stream == null)
+            throw new FormatException($"the replay was recorded in {recorded.Path} as a streamed world, which it cannot be any more");
         var current = host.Stamp(recorded.Path, stream?.Content.Scene ?? host.Load(path), stream?.Content.File);
         if (current.Hash != recorded.Hash)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"replay: warning: {recorded.Path} changed since the recording (0x{recorded.Hash:X16}, now 0x{current.Hash:X16}); the replay may not reproduce (回放可能不再复现)"));
         return stream;
+    }
+
+    // A replay that starts in its scene gets the world the game makes of that scene (its creatures), as the session that recorded it did.
+    private static World CreateStartWorld(Replay replay, StreamSession? stream, IGame game, string? root)
+    {
+        if (!replay.StartsInScene || stream == null)
+            return replay.CreateStartWorld(game);
+        var scene = stream.Content.Scene;
+        if (!scene.Each<CreatureComponent>().Any() && !game.BuildsWorldFrom(scene))
+            return replay.CreateStartWorld(game);
+        return game.CreateSceneWorld(scene, stream.Content.File, replay.Seed, replay.TickRate, path => ParamFile.Load(ContentPaths.Resolve(path, root) ?? throw new FileNotFoundException($"scene file not found: {path}")));
     }
 
     private static void RunTicks(Replay replay, World world, Options options)

@@ -11,7 +11,7 @@ namespace ZTestbed;
 
 /// <summary>
 /// --scene lizard|creatures --headless: runs the game's creature scene one simulation tick per frame (neutral input),
-/// renders each frame offscreen with a chase camera on creature 0 (or the fixed --cam) and writes frame_####.png every
+/// renders each frame offscreen with the third-person camera on creature 0, started behind it (or the fixed --cam) and writes frame_####.png every
 /// --save-every frames, a contact sheet of those frames, the last frame as frame.png, and metrics.txt: creature 0's S3
 /// metrics, the budget scheduler's schedule and measured costs (wall time is measured here only, the scheduler never
 /// sees it), and per-plan rig costs at full and reduced detail for the cost_*_us estimates in the creature files. With
@@ -25,7 +25,9 @@ internal static class CreatureBurst
     private const int ThumbnailDivisor = 4;
     private const int CalibrationTicks = 300;
 
-    public static int Run(Options options, CreatureView view, RenderSettings settings, string bakeDirectory)
+    /// <param name="scene">What is drawn, the creatures' boxes in it: the view's own scene, or the one of <paramref name="stream"/>.</param>
+    /// <param name="stream">The scene as a world of one region, or null when it is loaded whole.</param>
+    public static int Run(Options options, CreatureView view, Scene scene, StreamSession? stream, RenderSettings settings, string bakeDirectory)
     {
         var frames = options.Frames > 0 ? options.Frames : DefaultFrames;
         var saveEvery = options.SaveEvery > 0 ? options.SaveEvery : DefaultSaveEvery;
@@ -33,7 +35,7 @@ internal static class CreatureBurst
         Directory.CreateDirectory(outDir);
         using var gpu = GpuDevice.Create(null);
         using var target = new OffscreenTarget(gpu, options.Width, options.Height);
-        using var renderer = new Renderer(gpu, view.Scene, target.Format, null, bakeDirectory);
+        using var renderer = new Renderer(gpu, scene, target.Format, null, bakeDirectory);
         using var readback = new Readback(gpu, options.Width, options.Height);
         renderer.PrepareProbes(settings);
         var timing = options.Bench && renderer.EnableGpuTiming();
@@ -42,11 +44,18 @@ internal static class CreatureBurst
         var timedFrames = 0;
         long capsules = 0;
         using var world = view.CreateWorld(options.Seed, FixedTimestep.DefaultTickRate);
+        if (stream != null)
+        {
+            stream.Attach(world, view.Game);
+            view.Connect(world);
+        }
         var animator = view.Animator!;
         var metrics = new CreatureMetrics(animator.Rigs[0]);
         var thumbnails = new List<byte[]>();
         var input = InputFrame.Neutral(view.Game.Input);
         var field = world.Get<CreatureField>()!;
+        var orbit = new OrbitCamera();
+        orbit.Reset(OrbitCamera.YawAlong(field.Creatures[0].Frame.Forward));
         long simTicks = 0;
         long animTicks = 0;
         double estimated = 0;
@@ -65,7 +74,7 @@ internal static class CreatureBurst
             maxEvaluations = Math.Max(maxEvaluations, animator.Evaluations);
             metrics.Sample(field.Creatures[0], field.Terrain);
             view.Apply(renderer, world, 1f);
-            var camera = options.Camera ?? view.Chase(world, 0, world.TickSeconds);
+            var camera = options.Camera ?? orbit.Follow(field.PositionOf(0), world.TickSeconds, field.Surface);
             var last = frame == frames - 1;
             var save = frame % saveEvery == 0 || last;
             var stats = renderer.Render(target, camera, settings, save ? readback : null);
@@ -97,7 +106,7 @@ internal static class CreatureBurst
         builder.Append(CultureInfo.InvariantCulture, $"schedule: {(double)evaluations / frames:F2} rig evaluations/tick (max {maxEvaluations}); last tick full {lods.Count(lod => lod.Tier == RigTier.Full)}, reduced {lods.Count(lod => lod.Tier == RigTier.Reduced)}, hidden {lods.Count(lod => lod.Tier == RigTier.Hidden)}; intervals 1/2/4/8: {string.Join("/", AnimationBudget.Intervals.ToArray().Select(interval => lods.Count(lod => lod.Tier != RigTier.Hidden && lod.Interval == interval)))}\n");
         if (timedFrames > 0)
             builder.Append(CultureInfo.InvariantCulture, $"gpu: lighting avg {lightingMs / timedFrames:F3} ms with {(double)capsules / timedFrames:F1} occluder capsule(s) (ao.capsule.enabled {(settings.AoCapsuleEnabled ? 1 : 0)}), ssao avg {ssaoMs / timedFrames:F3} ms, {options.Width}x{options.Height}\n");
-        builder.Append(Calibrate(view, options.Seed));
+        builder.Append(Calibrate(view, stream, options.Seed));
         var summary = builder.ToString();
         File.WriteAllText(Path.Combine(outDir, "metrics.txt"), summary);
         Console.Write(summary);
@@ -114,13 +123,16 @@ internal static class CreatureBurst
 
     // Average wall time of one rig evaluation per plan at full and at reduced detail (interval 1, one thread), over a
     // fresh run of the same field: the numbers to put in creature.anim.cost_full_us / cost_reduced_us.
-    private static string Calibrate(CreatureView view, ulong seed)
+    private static string Calibrate(CreatureView view, StreamSession? stream, ulong seed)
     {
         var builder = new StringBuilder();
         foreach (var tier in (ReadOnlySpan<RigTier>)[RigTier.Full, RigTier.Reduced])
         {
             using var world = view.NewWorld(seed, FixedTimestep.DefaultTickRate);
+            stream?.Attach(world, view.Game);
             var field = world.Get<CreatureField>()!;
+            if (stream != null)
+                field.Connect(world);
             var rigs = field.Creatures.Select(creature => new CreatureRig(view.RigParams[creature.PlanIndex], creature.Plan, seed)).ToArray();
             var ticks = new long[field.Plans.Count];
             var counts = new long[field.Plans.Count];

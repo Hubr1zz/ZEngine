@@ -9,6 +9,7 @@ using ZEngine.Platform;
 using ZEngine.Render;
 using ZEngine.Runtime;
 using ZEngine.Simulation;
+using ZEngine.Streaming;
 using ZEngine.Tools;
 
 namespace ZTestbed;
@@ -67,6 +68,7 @@ internal static class EditorRun
         host.Palettes = scene => palettes.For(scene, host.AssetRoot);
         using var target = RunWindow.CreateTarget(gpu, window, options);
         using var tools = new ToolsHost(window, gpu, target.Format, Console.Out);
+        tools.Nav.HasPicture = true;
         host.CreateMenu = actions => new GameMenu(window, gpu, target.Format, game, root, options, automated: true, actions, audio?.System, (_, _) => { }, embedded: true);
         var builder = new SceneBuilder(host.AssetRoot, paramsPath, ContentPaths.ParticleDirectory(root), options.Seed, host.Palettes) { AddExtras = TerrainView.Add };
         using var app = new EditorApp(gpu, window, target, tools, host, settings, builder, ContentPaths.BakeDirectory(options.BakeDir, root), scenePath, Console.Out);
@@ -269,6 +271,8 @@ internal sealed class EditorGameHost : IEditorHost
 /// A <see cref="PlaySession"/> inside the editor. A scene with creatures runs as that scene's world, any other one as the
 /// game's own world with the player's marker, the same as <c>--play</c>. A <c>.world</c> runs streamed: the simulation loads
 /// the cells around the player from the content at the start, the picture what the camera sees of the content as edited.
+/// A single scene runs the same way, as a world of its one region (<see cref="StreamSession.OpenSingle(ComposedScene, SceneHost, string?, bool, int, ParamFile?)"/>),
+/// unless it holds what cannot be in a world yet: then it is played whole, in the picture the editor draws.
 /// Esc and the gamepad's start button open the game's menu over the picture (<see cref="GameMenu"/>); the game stands still
 /// while it is open, as in <c>--play</c>.
 /// </summary>
@@ -281,6 +285,7 @@ internal sealed class EditorPlay : IPlaySession
     private readonly Func<ComposedScene, PaletteSet> _palettes;
     private readonly StreamSession? _stream;
     private readonly StreamView? _cells;
+    private readonly SceneHost _scenes;
     private bool _paused;
     private bool _frozen;
 
@@ -291,15 +296,19 @@ internal sealed class EditorPlay : IPlaySession
         _palettes = palettes;
         _paramsPath = paramsPath;
         _params = paramsPath == null ? null : ParamFile.Load(paramsPath);
-        var hasCreatures = scene.Each<CreatureComponent>().Any();
-        if (hasCreatures && world == null && scene.Single<TerrainComponent>() == null)
-            throw new FormatException("生物要站在地面上：给场景放一块“地面”，或者改在世界里放生物");
-        var creatures = hasCreatures ? CreatureView.Load(root, game, scene, options.Seed, world) : null;
-        var path = world?.Path ?? scene.Files[0].Path;
-        _stream = world == null ? null : StreamSession.Open(world, scene, scenes, root, realTime: true, options.LoadSlowdown, _params);
+        _scenes = scenes;
+        _stream = world == null ? StreamSession.OpenSingle(scene, scenes, root, realTime: true, options.LoadSlowdown, _params) : StreamSession.Open(world, scene, scenes, root, realTime: true, options.LoadSlowdown, _params);
         _cells = _stream == null ? null : new StreamView(_stream);
         try
         {
+            // The simulation runs in what was opened: for a single scene, the scene with its region.
+            if (_stream != null)
+                (scene, world) = (_stream.Content.Scene, _stream.Content.File);
+            var hasCreatures = scene.Each<CreatureComponent>().Any();
+            if (hasCreatures && world == null && scene.Single<TerrainComponent>() == null)
+                throw new FormatException("生物要站在地面上：给场景放一块“地面”");
+            var creatures = hasCreatures ? CreatureView.Load(root, game, scene, options.Seed, world) : null;
+            var path = world?.Path ?? scene.Files[0].Path;
             Play = new PlaySession(options.ForScene(path), null, paramsPath, root, creatures, game, scenes.Stamp(ContentPaths.Reference(path, root), scene, world), _stream, hasCreatures ? null : scene, world);
         }
         catch
@@ -355,7 +364,13 @@ internal sealed class EditorPlay : IPlaySession
         if (_stream == null)
             return null;
         var palettes = _palettes(scene);
-        var drawn = _stream.CreateScene(world!, scene, palettes);
+        if (world == null)
+        {
+            if (SingleRegion.TryWrap(scene, _scenes.AssetRoot, TextWriter.Null) is not var (single, wrapped))
+                throw new FormatException($"{string.Join("、", SingleRegion.WholeOnly(scene))} 还不能进世界：停止试玩再开始，这个场景会整份载入");
+            (world, scene) = (single, wrapped);
+        }
+        var drawn = _stream.CreateScene(world, scene, palettes);
         if (_params != null)
         {
             Weathering.ApplyIfPresent(drawn, _params, palettes.Open, TextWriter.Null);
@@ -386,6 +401,8 @@ internal sealed class EditorPlay : IPlaySession
     {
         Play.PrintSummary();
         Menu?.Dispose();
+        // The editor's audio stays: it must not ask a world that is gone.
+        Play.Presentation.Audio = null;
         Play.World.Dispose();
         _cells?.Reset();
         _stream?.Dispose();

@@ -376,7 +376,7 @@ public sealed class PathFieldTests
         Assert.True(ceilingLinks <= classes.Count(kind => kind == SurfaceClass.Ceiling));
         var (forbidden, _) = Solve(graph, EngineScenes.Lizard with { NavSurfaceUse = [NavUse.Allowed, NavUse.Allowed, NavUse.Forbidden] }, agent.Home, goal);
         Assert.Equal(-1, forbidden);
-        var (tooTall, _) = Solve(graph, EngineScenes.Lizard with { NavClearance = 2.5f }, agent.Home, goal);
+        var (tooTall, _) = Solve(graph, EngineScenes.Lizard with { NavRadius = 2.5f }, agent.Home, goal);
         Assert.Equal(-1, tooTall);
     }
 

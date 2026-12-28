@@ -43,6 +43,9 @@ public record struct LightComponent()
     [Field("follow_sky", Hint = "代表天光的灯（天窗、洞口的补光）打开它：亮度乘天气档案的 probe.sky_intensity，夜里和下雨时跟着变暗，反弹光也一样。普通的灯保持关闭；主光只跟 sun.intensity")]
     public bool FollowSky = false;
 
+    [Field("changes", Hint = "游戏会改这盏灯（开关、亮度、位置、朝向）时打开：载入时就打开实时间接光，不用等第一次改灯时才准备。只对点光和聚光有用；probe.realtime 写了 0 或 1 时不起作用，整份载入的场景也不起作用")]
+    public bool Changes = false;
+
     [Field("scatter_intensity", Min = 0, Hint = "散射微光（cd）：光柱照亮周围的微弱光，不投影、不染色；0 为没有。开了 probe.realtime 时由光柱本身照亮，这里只起开关作用")]
     public float ScatterIntensity = 0f;
 
@@ -90,7 +93,7 @@ public record struct BoxComponent()
 [Component("movable", Hint = "可移动物体：流式世界里由游戏移动（吊笼、推车、大门），不烘焙进光照")]
 public record struct MovableComponent()
 {
-    [Field("indirect", Hint = "挡住和反弹间接光，需要 probe.realtime = 1；小东西关掉省开销")]
+    [Field("indirect", Hint = "挡住和反弹间接光（实时间接光会因此自动打开，probe.realtime = 0 时不起作用）；小东西关掉省开销")]
     public bool Indirect = true;
 }
 

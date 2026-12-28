@@ -33,7 +33,11 @@ public sealed unsafe class MiniaudioBackend : IAudioBackend
 
     public string Name { get; }
 
-    public AudioFeatures Features => AudioFeatures.Output;
+    public AudioFeatures Features => AudioFeatures.Output | AudioFeatures.Occlusion;
+
+    public long Time => (long)Native.zaudio_time(_audio);
+
+    public int MixRate => SampleRate;
 
     public bool IsOffline { get; }
 
@@ -95,14 +99,20 @@ public sealed unsafe class MiniaudioBackend : IAudioBackend
         }
     }
 
-    public SampleHandle DecodeSample(ReadOnlySpan<byte> file)
+    public SampleHandle DecodeSample(ReadOnlySpan<byte> file) => Decode(file, false);
+
+    public SampleHandle StreamSample(ReadOnlySpan<byte> file) => Decode(file, true);
+
+    public long LengthOf(SampleHandle sample) => sample.IsValid ? Describe(sample).Frames : 0;
+
+    private static SampleHandle Decode(ReadOnlySpan<byte> file, bool asItPlays)
     {
         if (file.Length == 0)
             throw new FormatException("the sound file is empty");
         fixed (byte* data = file)
         {
             int result;
-            var sample = Native.zaudio_sample_decode(data, (ulong)file.Length, &result);
+            var sample = asItPlays ? Native.zaudio_sample_stream(data, (ulong)file.Length, &result) : Native.zaudio_sample_decode(data, (ulong)file.Length, &result);
             if (sample == 0)
                 throw new FormatException($"not a readable wav, flac or mp3 file ({ResultText(result)})");
             return new SampleHandle(sample);
@@ -141,6 +151,8 @@ public sealed unsafe class MiniaudioBackend : IAudioBackend
             Bus = (int)settings.Bus,
             Attenuation = (int)settings.Attenuation.Model,
             Loop = settings.Loop ? 1 : 0,
+            Occlusion = placement.Occlusion,
+            StartTime = (ulong)settings.StartTime,
         };
         return new VoiceHandle(Native.zaudio_voice_play(_audio, sample.Value, &desc));
     }
@@ -150,7 +162,10 @@ public sealed unsafe class MiniaudioBackend : IAudioBackend
         var position = placement.Position;
         var velocity = Limit(placement.Velocity);
         Native.zaudio_voice_move(voice.Value, position.X, position.Y, position.Z, velocity.X, velocity.Y, velocity.Z);
+        Native.zaudio_voice_occlude(voice.Value, placement.Occlusion);
     }
+
+    public void SetVolume(VoiceHandle voice, float volume) => Native.zaudio_voice_volume(voice.Value, volume);
 
     public void Stop(VoiceHandle voice, int fadeMilliseconds) => Native.zaudio_voice_stop(voice.Value, (uint)fadeMilliseconds);
 
@@ -172,6 +187,8 @@ public sealed unsafe class MiniaudioBackend : IAudioBackend
     public void SetBusVolume(AudioBus bus, float volume) => Native.zaudio_set_bus_volume(_audio, (int)bus, volume);
 
     public void SetBusPaused(AudioBus bus, bool paused) => Native.zaudio_set_bus_paused(_audio, (int)bus, paused ? 1 : 0);
+
+    public void SetOcclusion(in OcclusionSettings occlusion) => Native.zaudio_set_occlusion(_audio, occlusion.Cutoff, occlusion.Volume);
 
     public void SetReverb(in ReverbSettings reverb) => Native.zaudio_set_reverb(_audio, reverb.Wet, reverb.Decay, reverb.Damping, reverb.PreDelay);
 

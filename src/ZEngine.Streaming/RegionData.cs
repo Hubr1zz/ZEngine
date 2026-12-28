@@ -75,4 +75,14 @@ public sealed record RegionHeights(string Path, IReadOnlyList<RainTile> Tiles);
 public sealed record RegionDressing(string FoliageAtlas, string DecalAtlas, IReadOnlyList<DressingMaterial> Materials, bool HasGates);
 
 /// <summary>Table of contents of a region in the cache. Texture indices of the materials count into <see cref="Textures"/>.</summary>
-public sealed record RegionIndex(string Path, IReadOnlyList<Material> Materials, IReadOnlyList<TextureInfo> Textures, IReadOnlyList<string> Meshes, IReadOnlyList<PartInfo> Parts, RegionDressing? Dressing);
+public sealed record RegionIndex(string Path, IReadOnlyList<Material> Materials, IReadOnlyList<TextureInfo> Textures, IReadOnlyList<string> Meshes, IReadOnlyList<PartInfo> Parts, RegionDressing? Dressing)
+{
+    /// <summary>The directional lights its models bring (<c>model.lights = 1</c>), at their places in the world; those of the light components are read from the text.</summary>
+    public IReadOnlyList<Light> ModelSuns { get; init; } = [];
+
+    /// <summary>Bounds of what it draws that takes light (<see cref="ProbeBaker.ProbeBounds"/>: no glowing backdrop, no foliage); null = it draws nothing. Its probes stay inside.</summary>
+    public (Vector3 Min, Vector3 Max)? Lit { get; init; }
+
+    /// <summary>The cameras its models bring (<c>model.cameras = 1</c>), in file order; those of the camera components are read from the text.</summary>
+    public IReadOnlyList<NamedCamera> ModelCameras { get; init; } = [];
+}

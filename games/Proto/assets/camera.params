@@ -1,0 +1,23 @@
+# 原型游戏的第三人称相机。保存后立即生效（试玩中热重载）。说明见 docs/第三人称相机.md 第 4 节。
+# 每一行都是引擎的默认值，前面带 # 表示没有改；要调哪个就去掉那一行的 #。
+
+# 相机离注视点多远（米），注视点在玩家位置上方多高（米）
+# camera.distance = 2.5
+# camera.height = 0.3
+
+# 仰角（度）：开始时、下限、上限。正值是相机在上方往下看
+# camera.pitch_start = 20
+# camera.pitch_min = -10
+# camera.pitch_max = 60
+
+# 转多快：右键拖动（度/像素），右摇杆推满（度/秒）
+# camera.mouse_speed = 0.17
+# camera.stick_speed = 150
+
+# 跟随有多紧（1/秒，越大越紧）：水平、竖直。竖直慢一些，走路的起伏不抖镜头
+# camera.follow = 10
+# camera.follow_vertical = 4
+
+# 被墙或地面挡住时停在障碍前多远（米）；障碍没了以后退回去的快慢（1/秒）
+# camera.wall_gap = 0.2
+# camera.return = 6

@@ -4,7 +4,7 @@ namespace ZEngine.Render;
 
 /// <summary>
 /// The falling drops of a streamed world (docs/雨淋潮湿.md 12.2) or of a scene with rain.fall_follow:
-/// keeps the box of falling rain at the camera, that of the splashes of a storm on the water near it, and gives the fixed drip emitters of <see cref="RainScene.AddWorldEmitters"/> to the nearest eaves of the <see cref="RainWindow"/>.
+/// keeps one box of falling rain around the camera and one ahead of it (<see cref="RainScene.WorldFallCenter"/>), that of the splashes of a storm on the water near it, and gives the fixed drip emitters of <see cref="RainScene.AddWorldEmitters"/> to the nearest eaves of the <see cref="RainWindow"/>.
 /// An emitter whose eave is no longer among them stops, and moves only when its last drops are down: they end at the
 /// ground below their eave. A single scene's drips stay at their eaves. Render thread; allocates
 /// nothing after construction.
@@ -25,6 +25,8 @@ internal sealed class RainEmitters
     private readonly RainWindow? _window;
     private readonly int _fall;
     private readonly int _storm;
+    private readonly int _fallAhead;
+    private readonly int _stormAhead;
     /// <summary>The first of its two emitters, which follow each other; -1 = none.</summary>
     private readonly int _stormWater;
     private readonly WaterPatch? _water;
@@ -40,18 +42,21 @@ internal sealed class RainEmitters
     private RainEmitters(RainWindow? window, WaterPatch? water, ParticleScene particles)
     {
         _window = window;
+        (_fall, _storm, _fallAhead, _stormAhead) = (-1, -1, -1, -1);
         _water = water;
         _stormWater = -1;
-        _fall = -1;
-        _storm = -1;
         var drips = 0;
         for (var i = 0; i < particles.Emitters.Count; i++)
         {
             var emitter = particles.Emitters[i];
-            if (emitter.Name == RainScene.FallName && emitter.Floor == ParticleEmitter.RainMapFloor)
+            if (emitter.Floor == ParticleEmitter.RainMapFloor && emitter.Name == RainScene.FallName)
                 _fall = i;
-            if (emitter.Name == RainScene.StormName && emitter.Floor == ParticleEmitter.RainMapFloor)
+            if (emitter.Floor == ParticleEmitter.RainMapFloor && emitter.Name == RainScene.StormName)
                 _storm = i;
+            if (emitter.Floor == ParticleEmitter.RainMapFloor && emitter.Name == RainScene.FallAheadName)
+                _fallAhead = i;
+            if (emitter.Floor == ParticleEmitter.RainMapFloor && emitter.Name == RainScene.StormAheadName)
+                _stormAhead = i;
             if (emitter.Name == RainScene.StormWaterName && water != null)
                 _stormWater = i;
             if (window == null || !emitter.Name.StartsWith(RainScene.DripPrefix, StringComparison.Ordinal))
@@ -77,12 +82,14 @@ internal sealed class RainEmitters
     }
 
     /// <param name="seconds">Simulated since the last call.</param>
-    public void Update(ParticlePass particles, Vector3 camera, RainState weather, RainSettings settings, float seconds)
+    public void Update(ParticlePass particles, in CameraPose pose, RainState weather, RainSettings settings, float seconds)
     {
-        if (_fall >= 0)
-            particles.Place(_fall, camera + RainScene.WorldFallOffset, RainScene.WorldFallExtent, ParticleEmitter.RainMapFloor, settings.FallShare(weather.Rain));
-        if (_storm >= 0)
-            particles.Place(_storm, camera + RainScene.WorldFallOffset, RainScene.WorldFallExtent, ParticleEmitter.RainMapFloor, settings.StormShare(weather.Rain));
+        var camera = pose.Position;
+        var (around, ahead) = (camera + RainScene.WorldFallOffset, RainScene.WorldFallCenter(pose));
+        PlaceFall(particles, _fall, around, settings.FallShare(weather.Rain));
+        PlaceFall(particles, _storm, around, settings.StormShare(weather.Rain));
+        PlaceFall(particles, _fallAhead, ahead, settings.FallShare(weather.Rain));
+        PlaceFall(particles, _stormAhead, ahead, settings.StormShare(weather.Rain));
         if (_stormWater >= 0)
         {
             var half = MathF.Min(_water!.Size * 0.5f, RainScene.StormWaterReach);
@@ -111,6 +118,12 @@ internal sealed class RainEmitters
             var share = slot.IsUsed ? RainScene.DripRate(slot.Eave.Length, settings) / _dripRate : 0f;
             particles.Place(_firstDrip + i, slot.Eave.A, slot.Eave.B, slot.Eave.Floor, share * weather.Surface);
         }
+    }
+
+    private static void PlaceFall(ParticlePass particles, int emitter, Vector3 middle, float share)
+    {
+        if (emitter >= 0)
+            particles.Place(emitter, middle, RainScene.WorldFallExtent, ParticleEmitter.RainMapFloor, share);
     }
 
     /// <summary>Stops the emitters whose eave is not one of the nearest any more; those without an emitter stay in <see cref="_nearest"/>.</summary>

@@ -30,6 +30,13 @@ public sealed class GiWindow(RenderSettings settings) : BoxWindow(settings.Probe
     /// <summary>Edge of a voxel (m), so that a tile is one top.</summary>
     public float VoxelSize { get; } = settings.ProbeSpacing * TileCells / VoxelScene.TopVoxels;
 
+    /// <summary>
+    /// The light is asked for; whoever streams the world says so, and never takes it back. Until then the window is not
+    /// placed, no voxels are derived, and <see cref="StreamedProbes"/> holds nothing on the GPU (probe.realtime not written:
+    /// a world in which nothing changes pays nothing).
+    /// </summary>
+    public bool IsWanted { get; set; }
+
     /// <summary>The lights that differ from the bake; whoever streams the world fills it.</summary>
     public List<GiLightChange> Changes { get; } = [];
 

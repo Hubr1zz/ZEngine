@@ -9,7 +9,7 @@ using ZEngine.Core.Scenes;
 namespace ZEngine.Simulation;
 
 /// <summary>Where and as what one creature starts: plan index, spawn (x, z), facing.</summary>
-/// <param name="Height">Of the ground it stands on (y). Only read in a streamed world: on a terrain it stands on the surface below (x, z).</param>
+/// <param name="Height">Of the ground it stands on (y). Only read where there is no terrain: on a terrain it stands on the terrain's surface at (x, z).</param>
 /// <param name="Scene">Id of the scene entity it stands for (<see cref="CreatureField.Find(string)"/>). Only read when the field is built.</param>
 public readonly record struct CreatureSpawn(int Plan, Vector2 Position, float Yaw, float Height = 0f, string? Scene = null);
 
@@ -23,6 +23,15 @@ public sealed record CreatureSetup(TerrainDesc? Terrain, ImmutableArray<Creature
 {
     public const int MaxPlans = 16;
     public const int MaxCreatures = 1024;
+
+    private readonly bool _isStreamed;
+
+    /// <summary>The world is made of regions: the solids of its <see cref="WorldStream"/> are ground, beside the terrain if there is one. Always so without a terrain.</summary>
+    public bool IsStreamed
+    {
+        get => _isStreamed || Terrain == null;
+        init => _isStreamed = value;
+    }
 
     /// <summary>Throws if the setup breaks a limit that state import enforces (so every created field can round-trip its state).</summary>
     public void Validate()
@@ -41,7 +50,7 @@ public sealed record CreatureSetup(TerrainDesc? Terrain, ImmutableArray<Creature
     }
 
     /// <summary>
-    /// The engine part of a scene: <see cref="TerrainDesc.FromScene"/> (none for a scene made of regions), the <see cref="Creatures"/> with their plans
+    /// The engine part of a scene: <see cref="TerrainDesc.FromScene"/> (a scene made of regions needs none), the <see cref="Creatures"/> with their plans
     /// (<see cref="PlanPaths"/>, read through <paramref name="loadCreature"/>), <see cref="NavSetup.FromScene"/> and
     /// <see cref="OffscreenSetup.FromScene"/> (<paramref name="world"/> gives the passages).
     /// </summary>
@@ -55,8 +64,13 @@ public sealed record CreatureSetup(TerrainDesc? Terrain, ImmutableArray<Creature
             spawns.Add(new CreatureSpawn(paths.IndexOf(entity.Get<CreatureComponent>().Plan), new Vector2(entity.Position.X, entity.Position.Z), entity.YawPitch.Yaw * MathUtil.DegToRad, entity.Position.Y, entity.Id));
         if (spawns.Count > MaxCreatures)
             throw new FormatException($"{scene.Files[0].Path}: at most {MaxCreatures} creatures");
-        var terrain = scene.Each<RegionComponent>().Any() ? null : TerrainDesc.FromScene(scene);
-        return new CreatureSetup(terrain, [.. paths.Select(path => CreaturePlan.FromFile(loadCreature(path)))], spawns.ToImmutable(), NavSetup.FromScene(scene), OffscreenSetup.FromScene(scene, world));
+        var isStreamed = scene.Each<RegionComponent>().Any();
+        var terrain = isStreamed && !scene.Each<TerrainComponent>().Any() ? null : TerrainDesc.FromScene(scene);
+        var nav = NavSetup.FromScene(scene);
+        // The graph over a terrain is built from the terrain alone: better no world than walkers that walk through walls.
+        if (terrain != null && isStreamed && nav != null && scene.Each<ColliderComponent>().Any())
+            throw new FormatException($"{scene.Files[0].Path}: navigation over a terrain does not see colliders yet: take the terrain or the colliders out");
+        return new CreatureSetup(terrain, [.. paths.Select(path => CreaturePlan.FromFile(loadCreature(path)))], spawns.ToImmutable(), nav, OffscreenSetup.FromScene(scene, world)) { IsStreamed = isStreamed };
     }
 
     /// <summary>The entities with a <see cref="CreatureComponent"/> in creature order: by its order value, then by id.</summary>
@@ -213,22 +227,24 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
     }
 
     [StateByHand("Write: field.plan_count and plan.<i>.*")] private readonly List<CreaturePlan> _plans;
-    [StateByHand("Write: terrain.*, or field.ground in a streamed world")] private readonly Terrain? _terrain;
+    [StateByHand("Write: terrain.*, when there is one")] private readonly Terrain? _terrain;
     [NotState("built from the terrain")] private readonly TerrainCollision? _collision;
+    [StateByHand("Write: field.ground")] private readonly bool _streamed;
     // Beside the slot table, all of its capacity: who is there, in which form, and what the spawning ones will be.
     [StateByHand("Write: creature.capacity, .high_water, .free_head and .slot.<i>.*")] private readonly SlotTable _slots;
     [StateByHand("Write: creature.<i>.*")] private readonly Creature?[] _bodies;
     [StateByHand("Write: creature.<i>.spawn.* of a creature that is spawning")] private readonly Arrival[] _arrivals;
-    [NotState("query objects of the step that is running")] private ISurfaceQuery[] _queries = [];
+    [NotState("query objects of the step that is running, of the terrain alone")] private ISurfaceQuery[] _queries = [];
     [NotState("the stream itself as the query of the only shard")] private ISurfaceQuery[] _streamQuery = [];
-    // Per slot, for the shards of a streamed step: no body to step (abstract form) or frozen this tick.
+    // Per slot, for the shards of a step: no body to step (abstract form) or frozen this tick.
     [NotState("filled anew in every step")] private readonly bool[] _skipped;
     [NotState("the stream module of the world, found again by Connect")] private WorldStream? _stream;
 
-    private CreatureField(Terrain? terrain, TerrainCollision? collision, List<CreaturePlan> plans, SlotTable slots, Creature?[] bodies, NavSystem? nav, OffscreenSetup? offscreen)
+    private CreatureField(Terrain? terrain, TerrainCollision? collision, bool streamed, List<CreaturePlan> plans, SlotTable slots, Creature?[] bodies, NavSystem? nav, OffscreenSetup? offscreen)
     {
         _terrain = terrain;
         _collision = collision;
+        _streamed = streamed;
         _plans = plans;
         _slots = slots;
         _bodies = bodies;
@@ -248,17 +264,23 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
     [StateByHand("Write: field.nav and nav.*")]
     public NavSystem? Nav { get; }
 
-    /// <summary>The ground is a streamed world instead of a <see cref="Terrain"/>.</summary>
-    public bool IsStreamed => _terrain == null;
+    /// <summary>The world is made of regions: the solids of its stream are ground, beside the <see cref="Terrain"/> if there is one.</summary>
+    public bool IsStreamed => _streamed;
 
-    /// <summary>Throws in a streamed world.</summary>
+    /// <summary>There is a terrain; a streamed world needs none.</summary>
+    public bool HasTerrain => _terrain != null;
+
+    /// <summary>Throws without one (<see cref="HasTerrain"/>).</summary>
     public Terrain Terrain => _terrain ?? throw new InvalidOperationException(NoTerrain);
 
-    /// <summary>Throws in a streamed world.</summary>
+    /// <summary>The terrain alone, without the solids of a streamed world (<see cref="Surface"/> has both). Throws without a terrain.</summary>
     public TerrainCollision Collision => _collision ?? throw new InvalidOperationException(NoTerrain);
 
-    /// <summary>What the creatures stand on, for the simulation thread: the terrain or the streamed world; nothing before the stream is attached.</summary>
-    public ISurfaceQuery Surface => (ISurfaceQuery?)_collision ?? (ISurfaceQuery?)_stream ?? EmptySurface.Instance;
+    /// <summary>
+    /// What the creatures stand on, for the simulation thread: the streamed world once it is attached (it answers for the
+    /// terrain too), else the terrain; nothing in a world without a terrain before that.
+    /// </summary>
+    public ISurfaceQuery Surface => (ISurfaceQuery?)_stream ?? (ISurfaceQuery?)_collision ?? EmptySurface.Instance;
 
     public IReadOnlyList<CreaturePlan> Plans => _plans;
 
@@ -418,25 +440,28 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
     [NotState("any value gives the same result")]
     public int Parallelism { get; set; } = 1;
 
-    /// <summary>The thread count for readers of <see cref="Collision"/>, or 1 in a streamed world, which has none.</summary>
-    public int ShardsFor(int parallelism) => IsStreamed ? 1 : Shards(parallelism);
+    /// <summary>The thread count for readers of <see cref="Collision"/>, or 1 in a streamed world, where <see cref="Surface"/> is to be asked.</summary>
+    public int ShardsFor(int parallelism) => _streamed ? 1 : Shards(parallelism);
 
     /// <summary>True while the creature in slot <paramref name="slot"/> stands still because the ground around it is not loaded.</summary>
-    public bool IsFrozen(int slot) => IsStreamed && _forms[slot] == CreatureForm.Entity && (_stream == null || !_stream.IsActiveAround(BodyAt(slot).Center, FreezeRadius));
+    public bool IsFrozen(int slot) => _streamed && _forms[slot] == CreatureForm.Entity && (_stream == null || !_stream.IsActiveAround(BodyAt(slot).Center, FreezeRadius));
 
     /// <inheritdoc cref="IsFrozen(int)"/>
     public bool IsFrozen(Handle creature) => _slots.IsAlive(creature) && IsFrozen(creature.Index);
 
     /// <summary>
-    /// Finds the ground of a streamed world; the host calls it once the world has its <see cref="WorldStream"/>, so that the
+    /// Finds the ground of a streamed world and gives it the terrain, if there is one, as solids of its own
+    /// (<see cref="WorldStream.SetGround"/>); the host calls it once the world has its <see cref="WorldStream"/>, so that the
     /// creatures can be shown before the first step. Stepping does it too.
     /// </summary>
     public void Connect(World world)
     {
-        if (!IsStreamed || _stream != null)
+        if (!_streamed || _stream != null)
             return;
-        _stream = world.Get<WorldStream>() ?? throw new InvalidOperationException("creatures without a terrain need the world's stream");
+        _stream = world.Get<WorldStream>() ?? throw new InvalidOperationException("the creatures of a world made of regions need the world's stream");
         _streamQuery = [_stream];
+        if (_collision != null)
+            _stream.SetGround(_collision);
     }
 
     /// <summary>Builds the field and, if the setup has navigation, its navigation (on a terrain with all chunks; in a streamed world they come with the cells).</summary>
@@ -454,7 +479,7 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
                 var spawn = setup.Spawns[i];
                 bodies[i] = Creature.Place(setup.Plans[spawn.Plan], spawn.Plan, new Vector3(spawn.Position.X, spawn.Height, spawn.Position.Y), spawn.Yaw);
             }
-            return new CreatureField(null, null, [.. setup.Plans], slots, bodies, setup.Nav == null ? null : NavSystem.Create(setup.Nav, null, setup.Plans, slots, bodies), setup.Offscreen);
+            return new CreatureField(null, null, true, [.. setup.Plans], slots, bodies, setup.Nav == null ? null : NavSystem.Create(setup.Nav, null, setup.Plans, slots, bodies), setup.Offscreen);
         }
         var terrain = new Terrain(setup.Terrain);
         var collision = new TerrainCollision(terrain);
@@ -466,7 +491,7 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
                 bodies[i] = Creature.Spawn(setup.Plans[spawn.Plan], spawn.Plan, collision, spawn.Position.X, spawn.Position.Y, spawn.Yaw);
             }
             var nav = setup.Nav == null ? null : NavSystem.Create(setup.Nav, terrain, setup.Plans, slots, bodies);
-            return new CreatureField(terrain, collision, [.. setup.Plans], slots, bodies, nav, setup.Offscreen);
+            return new CreatureField(terrain, collision, setup.IsStreamed, [.. setup.Plans], slots, bodies, nav, setup.Offscreen);
         }
         catch
         {
@@ -486,7 +511,7 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _plans.Count);
         plan.Validate("plan");
         var old = _plans[index];
-        if (old.Chunks.Length != plan.Chunks.Length || old.LimbCount != plan.LimbCount)
+        if (old.Chunks.Length != plan.Chunks.Length || old.LimbCount != plan.LimbCount || (Nav != null && !Nav.Accepts(index, plan)))
             return false;
         _plans[index] = plan;
         foreach (var creature in Creatures)
@@ -506,76 +531,52 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
             Nav?.Sync(_stream);
         StepForms(world);
         Driver?.Think(this, world, input);
-        var dt = world.TickSeconds;
-        if (IsStreamed)
-        {
-            StepStreamed(dt);
-            return;
-        }
         var shards = Shards(Parallelism);
-        if (_queries.Length < shards)
-            EnsureQueries(shards);
+        var queries = Queries(ref shards);
+        // Which creatures stand still or have no body is decided before the shards start: that reads the stream's cells and its source,
+        // which belong to this thread. The bodies then read only the solids, each shard through queries of its own.
+        for (var i = 0; i < HighWater; i++)
+            _skipped[i] = _forms[i] != CreatureForm.Entity || IsFrozen(i);
         // One shard goes through the pool too: what Act may not do then fails the same with any number of threads.
-        WorkerPool.Shared.Run(new StepJob(this, shards, dt), shards, 1);
+        WorkerPool.Shared.Run(new StepJob(this, shards, queries, world.TickSeconds), shards, 1);
+    }
+
+    // One query object per shard: the stream's (they answer for the terrain too), or without a stream the terrain's. A
+    // stream whose solids can be read from one thread only leaves one shard.
+    private IReadOnlyList<ISurfaceQuery> Queries(ref int shards)
+    {
+        if (_stream == null)
+        {
+            if (_queries.Length < shards)
+                EnsureQueries(shards);
+            return _queries;
+        }
+        if (shards > 1 && _stream.Threads(shards) is { } threads)
+            return threads;
+        shards = 1;
+        return _streamQuery;
     }
 
     // Rare (Parallelism grew): kept out of Step so the per-tick path has no allocation site.
     private void EnsureQueries(int shards) => _queries = [.. Enumerable.Range(0, shards).Select(shard => shard == 0 ? (ISurfaceQuery)Collision : Collision.CreateQuery())];
 
-    /// <summary>Steps shards [start, end) of one tick.</summary>
-    private readonly struct StepJob(CreatureField field, int shards, float dt) : IRangeJob
+    /// <summary>Steps shards [start, end) of one tick, each through its own query.</summary>
+    private readonly struct StepJob(CreatureField field, int shards, IReadOnlyList<ISurfaceQuery> queries, float dt) : IRangeJob
     {
         public void Execute(int start, int end, int worker)
         {
             for (var shard = start; shard < end; shard++)
-                field.StepShard(shard, shards, dt);
-        }
-    }
-
-    // Which creatures stand still or have no body is decided before the shards start: that reads the stream's cells and its source,
-    // which belong to this thread. The bodies then read only the solids, each shard through queries of its own.
-    private void StepStreamed(float dt)
-    {
-        var stream = _stream!;
-        var shards = Shards(Parallelism);
-        var queries = shards == 1 ? null : stream.Threads(shards);
-        if (queries == null)
-        {
-            shards = 1;
-            queries = _streamQuery;
-        }
-        for (var i = 0; i < HighWater; i++)
-            _skipped[i] = _forms[i] != CreatureForm.Entity || IsFrozen(i);
-        WorkerPool.Shared.Run(new StreamedStepJob(this, shards, queries, dt), shards, 1);
-    }
-
-    /// <summary>Steps shards [start, end) of one tick of a streamed world, each through its own query.</summary>
-    private readonly struct StreamedStepJob(CreatureField field, int shards, IReadOnlyList<ISurfaceQuery> queries, float dt) : IRangeJob
-    {
-        public void Execute(int start, int end, int worker)
-        {
-            for (var shard = start; shard < end; shard++)
-                field.StepStreamedShard(shard, shards, queries[shard], dt);
-        }
-    }
-
-    private void StepStreamedShard(int shard, int shards, ISurfaceQuery query, float dt)
-    {
-        for (var i = shard; i < HighWater; i += shards)
-        {
-            if (!_skipped[i])
-                StepBody(i, query, dt);
+                field.StepShard(shard, shards, queries[shard], dt);
         }
     }
 
     private int Shards(int parallelism) => Math.Clamp(parallelism, 1, Math.Max(1, HighWater));
 
-    private void StepShard(int shard, int shards, float dt)
+    private void StepShard(int shard, int shards, ISurfaceQuery query, float dt)
     {
-        var query = _queries[shard];
         for (var i = shard; i < HighWater; i += shards)
         {
-            if (_forms[i] == CreatureForm.Entity)
+            if (!_skipped[i])
                 StepBody(i, query, dt);
         }
     }
@@ -588,10 +589,9 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
 
     public void Write(ParamWriter writer)
     {
-        if (_terrain == null)
+        if (_streamed)
             writer.Set(GroundKey, StreamGround);
-        else
-            _terrain.Desc.Write(writer);
+        _terrain?.Desc.Write(writer);
         writer.Set(Prefix + "plan_count", _plans.Count);
         for (var i = 0; i < _plans.Count; i++)
             _plans[i].Write(writer, $"plan.{i}.");
@@ -635,7 +635,8 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
         var isStreamed = reader.Has(GroundKey);
         if (isStreamed && reader.GetString(GroundKey) != StreamGround)
             throw new FormatException($"state: {GroundKey} must be {StreamGround}");
-        var terrain = isStreamed ? null : new Terrain(TerrainDesc.Read(reader));
+        // A world of regions may have a terrain beside its stream; then its keys are there.
+        var terrain = isStreamed && !reader.Has(TerrainDesc.Prefix + "seed") ? null : new Terrain(TerrainDesc.Read(reader));
         var hasNav = reader.GetInt32(Prefix + "nav");
         if (hasNav is not (0 or 1))
             throw new FormatException($"state: {Prefix}nav must be 0 or 1, got {hasNav}");
@@ -644,16 +645,23 @@ public sealed partial class CreatureField : IWorldModule, ITickBoundary, IDispos
         var nav = hasNav == 1 ? NavSystem.Read(reader, terrain, plans, slots, bodies) : null;
         var offscreen = ReadOffscreen(reader, slots, forms, travels);
         // Everything is read before the native collision object exists, so a bad state cannot leak it.
-        var field = new CreatureField(terrain, terrain == null ? null : new TerrainCollision(terrain), plans, slots, bodies, nav, offscreen);
+        var field = new CreatureField(terrain, terrain == null ? null : new TerrainCollision(terrain), isStreamed, plans, slots, bodies, nav, offscreen);
         arrivals.CopyTo(field._arrivals, 0);
         forms.CopyTo(field._forms, 0);
         travels.CopyTo(field._travels, 0);
         return field;
     }
 
-    public void Dispose() => _collision?.Dispose();
+    public void Dispose()
+    {
+        if (_collision == null)
+            return;
+        // The stream must not ask a terrain that is gone.
+        _stream?.SetGround(null);
+        _collision.Dispose();
+    }
 
-    // Nothing to stand on: a streamed world whose stream is not attached yet.
+    // Nothing to stand on: a streamed world without a terrain whose stream is not attached yet.
     private sealed class EmptySurface : ISurfaceQuery
     {
         public static readonly EmptySurface Instance = new();
