@@ -6,8 +6,10 @@
 
 | | |
 |---|---|
-| ![百叶井的光柱](docs/images/shaft.jpg) | ![百叶井里的灯](docs/images/shaft_lamp.jpg) |
-| ![阳光穿过暗厅的窄缝](docs/images/light_shafts.jpg) | ![草地里的浅水塘](docs/images/pond.jpg) |
+| ![小雨中，阳光穿过百叶照进长满植物的竖井](docs/images/shaft.jpg) | ![小雨中，长桥穿过巨大的雾中竖井](docs/images/megashaft_mist.jpg) |
+| ![雨后，高窗的柔光照进泵房](docs/images/pump_room_after_rain.jpg) | ![阴天，山间的小镇](docs/images/town_overcast.jpg) |
+
+图片来自开发版，比这份快照新；其中有些场景没有包含在本仓库里。
 
 **状态**：开发中引擎的一份快照，接口和文本格式随时会变。只支持 Windows x64。
 

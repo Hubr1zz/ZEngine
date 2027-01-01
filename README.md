@@ -8,8 +8,10 @@ deterministic simulation whose content is all plain text.
 
 | | |
 |---|---|
-| ![Light shafts in the shaft scene](docs/images/shaft.jpg) | ![A lamp in the shaft scene](docs/images/shaft_lamp.jpg) |
-| ![Sunlight through slits in a dark hall](docs/images/light_shafts.jpg) | ![Shallow water in a meadow](docs/images/pond.jpg) |
+| ![Sunlight through louvers into an overgrown shaft in light rain](docs/images/shaft.jpg) | ![A bridge through a huge misty shaft in light rain](docs/images/megashaft_mist.jpg) |
+| ![Soft light from high windows in a pump room after the rain](docs/images/pump_room_after_rain.jpg) | ![A town between hills under an overcast sky](docs/images/town_overcast.jpg) |
+
+The pictures come from the development version, which is ahead of this snapshot; not all of these scenes are included here.
 
 **Status:** a snapshot of an engine in development. APIs and text formats change without notice. Only Windows x64 is
 supported.
