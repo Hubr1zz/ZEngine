@@ -2,6 +2,45 @@
 
 [中文说明](README.zh-CN.md)
 
+## A game engine friendly to vibe coding
+
+Vibe coding means you say what you want in plain words, an AI writes the code, and you look at the result and comment. In
+games this tends to get stuck in two places: the AI cannot see how the problem you saw came about, and every change takes
+a long wait before you can judge it. ZEngine is designed around solving both.
+
+### Deterministic replay: the AI sees the bug you ran into
+
+**Why it matters.** Bugs in games often depend on timing: "I got stuck just now when I jumped onto the wall." It is hard to
+say exactly what you pressed, and playing again may not bring it back. An AI that cannot see it happen can only guess.
+
+**How it works.** The engine does not record a video. It notes the starting point and what you pressed at every moment. The
+game computes in fixed steps and draws its random numbers from a fixed seed, so the same input plays out the same way
+again, like replaying a chess game from its written moves. When something goes wrong, press F9 to keep the last few seconds
+with a short note. The AI can replay them, find the cause, and check its fix against the same input.
+
+Replays are guaranteed to match on the same computer with the same build.
+
+### Hot reload: see a change at once, without starting over
+
+**Why it matters.** How high should a jump be, how thick should the fog be? There is no right answer, only trying again and
+again. If every try means closing the game, compiling, and walking back to where you were, an afternoon holds only a few
+tries, and the idea is gone by then.
+
+**How it works.** The game stays open, and what the AI changed is swapped in.
+
+| What changed | Until you see it (measured on the development machine) |
+|---|---|
+| Numbers, visual effects, most gameplay code | About 1 second; the game keeps running |
+| The data the game has to remember (say, creatures get stamina) | From about 10 seconds, with the "restart and replay" button: the game is rebuilt and fast-forwards through what you just played, which takes longer the longer you played |
+
+When the code has a mistake, the game keeps running the last version that worked, and the AI is told where the mistake is.
+To use it: `pwsh tools/watch.ps1 --play`.
+
+**Together:** you describe an idea, the AI changes the game, you see it right away; when something breaks, the AI can replay
+it and check its own fix. Your time goes into judging whether the game is fun.
+
+## About the engine
+
 A small, specialized 3D engine in C# (.NET 10) on WebGPU ([wgpu-native](https://github.com/gfx-rs/wgpu-native)). It is
 built around a stylized look made of light, fog, shadow and color palettes, procedurally animated creatures, and a
 deterministic simulation whose content is all plain text.
